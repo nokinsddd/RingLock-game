@@ -8,7 +8,10 @@ public class SaveData
     public long updatedAt;
 
     public int coins;
+
+    [Tooltip("Самый последний открытый уровень.")]
     public int currentLevel = 1;
+    public int selectedLevel = 1;
     public int bestScore;
 
     public int cooldownUpgradeLevel; // 0, 1, 2

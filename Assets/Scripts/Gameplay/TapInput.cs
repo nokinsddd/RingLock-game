@@ -2,45 +2,81 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
+#if UNITY_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
 public class TapInput : MonoBehaviour
 {
     public event Action OnTap;
 
+    [Header("Debug")]
+    [SerializeField] private bool debugLogs = false;
+
     private void Update()
     {
-        if (Input.touchCount > 0)
+        bool tapped = false;
+        int pointerId = -1;
+
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.GetMouseButtonDown(0))
         {
-            Touch touch = Input.GetTouch(0);
+            tapped = true;
+            pointerId = -1;
+        }
+
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch touch = Input.GetTouch(i);
 
             if (touch.phase == TouchPhase.Began)
             {
-                if (IsPointerOverUI(touch.fingerId))
-                    return;
-
-                OnTap?.Invoke();
+                tapped = true;
+                pointerId = touch.fingerId;
+                break;
             }
         }
-
-#if UNITY_EDITOR || UNITY_STANDALONE
-        if (Input.GetMouseButtonDown(0))
+#elif UNITY_INPUT_SYSTEM
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
         {
-            if (IsPointerOverUI(-1))
-                return;
+            tapped = true;
+            pointerId = -1;
+        }
 
-            OnTap?.Invoke();
+        if (Touchscreen.current != null)
+        {
+            var primaryTouch = Touchscreen.current.primaryTouch;
+
+            if (primaryTouch != null && primaryTouch.press.wasPressedThisFrame)
+            {
+                tapped = true;
+                pointerId = 0;
+            }
         }
 #endif
+
+        if (!tapped)
+            return;
+
+        if (IsPointerOverUI(pointerId))
+        {
+            if (debugLogs)
+                Debug.Log("TapInput: tap ignored because pointer is over UI.");
+
+            return;
+        }
+
+        if (debugLogs)
+            Debug.Log("TapInput: tap received.");
+
+        OnTap?.Invoke();
     }
 
-    private bool IsPointerOverUI(int fingerId)
+    private bool IsPointerOverUI(int pointerId)
     {
         if (EventSystem.current == null)
             return false;
 
-#if UNITY_EDITOR || UNITY_STANDALONE
-        return EventSystem.current.IsPointerOverGameObject();
-#else
-        return EventSystem.current.IsPointerOverGameObject(fingerId);
-#endif
+        return EventSystem.current.IsPointerOverGameObject(pointerId);
     }
 }

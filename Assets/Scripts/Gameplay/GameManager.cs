@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class GameManager : MonoBehaviour
 {
@@ -94,7 +95,9 @@ public class GameManager : MonoBehaviour
     [SerializeField] private int brokenPickPenalty = 3;
 
 
+    private int selectedLevel = 1;
     private SaveData save;
+    private bool levelStarted;
 
     private GameState state;
     private float timeLeft;
@@ -119,38 +122,47 @@ public class GameManager : MonoBehaviour
         Lose
     }
 
-    private void Awake()
-    {
-        save = SaveService.Load();
-    }
-
     private void Start()
     {
-        if (tapInput != null)
-        {
-            tapInput.OnTap += HandleTap;
-        }
-
         if (resultPanel != null)
         {
             resultPanel.SetActive(false);
         }
 
-        ringRadius = ResolveRingRadius();
-
-        StartLevel();
+        if (SaveService.IsLoaded)
+        {
+            BeginLevel();
+            return;
+        }
 
         if (PlatformBootstrap.Instance != null)
         {
-            PlatformBootstrap.Instance.NotifyGameReady();
+            PlatformBootstrap.Instance.OnInitialized += HandlePlatformInitialized;
+        }
+        else
+        {
+            SaveService.LoadFromPlatform();
+            BeginLevel();
         }
     }
 
+    private void Awake()
+    {
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(false);
+        }
+    }
     private void OnDestroy()
     {
         if (tapInput != null)
         {
             tapInput.OnTap -= HandleTap;
+        }
+
+        if (PlatformBootstrap.Instance != null)
+        {
+            PlatformBootstrap.Instance.OnInitialized -= HandlePlatformInitialized;
         }
     }
 
@@ -172,6 +184,38 @@ public class GameManager : MonoBehaviour
         UpdateHUD();
     }
 
+    private void HandlePlatformInitialized(bool success)
+    {
+        SaveService.LoadFromPlatform();
+        BeginLevel();
+
+        if (!success)
+        {
+            Debug.LogWarning("Platform initialization failed in Game scene. Starting with local/default save.");
+        }
+    }
+    private void BeginLevel()
+    {
+        if (levelStarted)
+            return;
+
+        levelStarted = true;
+
+        save = SaveService.Data;
+
+        if (tapInput != null)
+        {
+            tapInput.OnTap += HandleTap;
+        }
+
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(false);
+        }
+
+        StartLevel();
+    }
+
     public void StartLevel()
     {
         StopAllCoroutines();
@@ -181,6 +225,7 @@ public class GameManager : MonoBehaviour
         badSpawnScheduled = false;
 
         state = GameState.Playing;
+        selectedLevel = save != null ? Mathf.Max(1, save.selectedLevel) : 1;
         timeLeft = levelDuration;
         successCount = 0;
         brokenPicks = 0;
@@ -205,6 +250,12 @@ public class GameManager : MonoBehaviour
 
     public void Restart()
     {
+        if (!levelStarted)
+        {
+            BeginLevel();
+            return;
+        }
+
         StartLevel();
     }
 
@@ -226,7 +277,13 @@ public class GameManager : MonoBehaviour
 
     private void HandleTap()
     {
+        if (!levelStarted)
+            return;
+
         if (state != GameState.Playing)
+            return;
+
+        if (save == null)
             return;
 
         if (pick == null || pick.isBroken)
@@ -254,8 +311,6 @@ public class GameManager : MonoBehaviour
         if (pick == null)
             return null;
 
-        // Сначала проверяем плохие зоны.
-        // Если плохая и успешная зона случайно пересеклись, плохая имеет приоритет.
         for (int i = 0; i < activeBadZones.Count; i++)
         {
             Zone zone = activeBadZones[i];
@@ -745,10 +800,29 @@ public class GameManager : MonoBehaviour
         if (save != null)
         {
             save.coins += reward;
-            SaveService.Save(save);
+
+            bool unlockedNewLevel = false;
+
+            if (save.selectedLevel >= save.currentLevel)
+            {
+                save.currentLevel++;
+                unlockedNewLevel = true;
+            }
+
+            if (unlockedNewLevel)
+            {
+                save.selectedLevel = save.currentLevel;
+            }
+
+            SaveService.Save();
         }
 
         ShowResult("Замок открыт", reward);
+    }
+
+        public void OnquitClicked()
+    {
+        SceneManager.LoadScene("Menu");
     }
 
     private void Lose()

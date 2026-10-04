@@ -4,6 +4,7 @@ using UnityEngine;
 public class MockPlatformService : IPlatformService
 {
     public bool IsInitialized { get; private set; }
+    public bool IsSavesReady => true;
 
     public void Initialize(Action<bool> onComplete)
     {

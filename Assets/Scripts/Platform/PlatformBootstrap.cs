@@ -8,6 +8,11 @@ public class PlatformBootstrap : MonoBehaviour
 
     public static IPlatformService Platform => Instance != null ? Instance.platform : null;
 
+    public static bool IsSavesReady =>
+        Instance != null &&
+        Instance.platform != null &&
+        Instance.platform.IsSavesReady;
+
     public static bool IsPlatformReady =>
         Instance != null &&
         Instance.platform != null &&
@@ -17,6 +22,9 @@ public class PlatformBootstrap : MonoBehaviour
     [SerializeField] private bool dontDestroyOnLoad = true;
     [SerializeField] private bool autoInitialize = true;
     [SerializeField] private bool blockWebGLContextMenu = true;
+
+    [Tooltip("Если в PYG включён Auto Pause Game, оставь true. Если паузу звука делает только твой AudioFocusManager — поставь false.")]
+    [SerializeField] private bool usePluginAutoPause = true;
 
     private IPlatformService platform;
 
@@ -44,9 +52,13 @@ public class PlatformBootstrap : MonoBehaviour
             DontDestroyOnLoad(gameObject);
         }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        AudioFocusManager.ManualControlEnabled = !usePluginAutoPause;
+#endif
+
         if (blockWebGLContextMenu)
         {
-            //WebGLContextMenuBlocker.Disable();
+            WebGLContextMenuBlocker.Disable();
         }
 
         if (autoInitialize)
@@ -160,7 +172,9 @@ public class PlatformBootstrap : MonoBehaviour
 #if UNITY_EDITOR
         return new MockPlatformService();
 #else
-        return new YandexPlatformService();
+        var serviceGo = new GameObject(nameof(YandexGamesPlatformService));
+        DontDestroyOnLoad(serviceGo);
+        return serviceGo.AddComponent<YandexGamesPlatformService>();
 #endif
     }
 

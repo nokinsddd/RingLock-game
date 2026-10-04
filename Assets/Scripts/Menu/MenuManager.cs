@@ -5,12 +5,20 @@ using UnityEngine.UI;
 public class MenuManager : MonoBehaviour
 {
     [Header("Panels")]
+    [SerializeField] private GameObject loadingPanel;
     [SerializeField] private GameObject mainMenuPanel;
     [SerializeField] private GameObject settingsPanel;
 
     [Header("Main Menu UI")]
     [SerializeField] private Text titleText;
     [SerializeField] private Text progressText;
+    [SerializeField] private Text loadingText;
+
+    [Header("Buttons")]
+    [SerializeField] private Button playButton;
+    [SerializeField] private Button settingsButton;
+    [SerializeField] private Button shopButton;
+    [SerializeField] private Button quitButton;
 
     [Header("Settings UI")]
     [SerializeField] private Toggle musicToggle;
@@ -19,21 +27,37 @@ public class MenuManager : MonoBehaviour
     [Header("Toast")]
     [SerializeField] private Text toastText;
 
-    private SaveData save;
+    [Header("Level Select")]
+    [SerializeField] private LevelSelectManager levelSelect;
 
-    private void Awake()
-    {
-        save = SaveService.Load();
-    }
+    private SaveData save;
 
     private void Start()
     {
-        ShowMainMenu();
-        BindSettings();
-        ApplyLocalization();
-        UpdateProgressText();
+        ShowLoading();
 
-        SubscribeToPlatform();
+        if (PlatformBootstrap.Instance == null)
+        {
+            Debug.LogError("PlatformBootstrap not found in Menu scene.");
+            LoadLocalAndShowMenu();
+            return;
+        }
+
+        // Если сохранения уже загружены, например вернулись из Game.
+        if (SaveService.IsLoaded)
+        {
+            PrepareMenuAndShow();
+            return;
+        }
+
+        // Если платформа уже готова.
+        if (PlatformBootstrap.IsPlatformReady)
+        {
+            HandlePlatformInitialized(true);
+            return;
+        }
+
+        PlatformBootstrap.Instance.OnInitialized += HandlePlatformInitialized;
     }
 
     private void OnDestroy()
@@ -44,36 +68,107 @@ public class MenuManager : MonoBehaviour
         }
     }
 
-    private void SubscribeToPlatform()
-    {
-        if (PlatformBootstrap.Instance == null)
-        {
-            Debug.LogError("PlatformBootstrap not found in Menu scene.");
-            return;
-        }
-
-        PlatformBootstrap.Instance.OnInitialized += HandlePlatformInitialized;
-
-        // Если платформа уже инициализирована до подписки, обрабатываем сразу.
-        if (PlatformBootstrap.IsPlatformReady)
-        {
-            HandlePlatformInitialized(true);
-        }
-    }
-
     private void HandlePlatformInitialized(bool success)
     {
+        SaveService.LoadFromPlatform();
+
+        PrepareMenuAndShow();
+
         if (!success)
         {
             ShowToast("Платформа недоступна. Игра работает в локальном режиме.");
-            Debug.LogError("Platform initialization failed.");
+            Debug.LogWarning("Platform initialization failed or timed out. Using local mode.");
             return;
         }
 
-        ApplyLanguageFromPlatform();
-
-        // Game Ready отправляем только когда меню реально готово.
         PlatformBootstrap.Instance.NotifyGameReady();
+    }
+
+    private void LoadLocalAndShowMenu()
+    {
+        SaveService.LoadFromPlatform();
+        PrepareMenuAndShow();
+    }
+
+    private void PrepareMenuAndShow()
+    {
+        save = SaveService.Data;
+
+        ApplyLanguageFromPlatform();
+        BindSettings();
+        UpdateProgressText();
+
+        ShowMainMenu();
+    }
+
+    private void ShowLoading()
+    {
+        if (levelSelect != null)
+        {
+            levelSelect.Hide();
+        }
+
+        if (loadingPanel != null)
+        {
+            loadingPanel.SetActive(true);
+        }
+
+        if (mainMenuPanel != null)
+        {
+            mainMenuPanel.SetActive(false);
+        }
+
+        if (settingsPanel != null)
+        {
+            settingsPanel.SetActive(false);
+        }
+
+        if (loadingText != null)
+        {
+            loadingText.text = "Загрузка...";
+        }
+
+        SetButtonsInteractable(false);
+    }
+
+    public void ShowMainMenu()
+    {
+        if (levelSelect != null)
+        {
+            levelSelect.Hide();
+        }
+
+        if (loadingPanel != null)
+        {
+            loadingPanel.SetActive(false);
+        }
+
+        if (mainMenuPanel != null)
+        {
+            mainMenuPanel.SetActive(true);
+        }
+
+        if (settingsPanel != null)
+        {
+            settingsPanel.SetActive(false);
+        }
+
+        SetButtonsInteractable(true);
+    }
+
+    private void SetButtonsInteractable(bool interactable)
+    {
+        if (playButton != null)
+            playButton.interactable = interactable;
+
+        if (settingsButton != null)
+            settingsButton.interactable = interactable;
+
+        if (shopButton != null)
+            shopButton.interactable = interactable;
+
+        if (quitButton != null)
+            quitButton.interactable = interactable;
     }
 
     private void ApplyLanguageFromPlatform()
@@ -91,23 +186,12 @@ public class MenuManager : MonoBehaviour
             titleText.text = LocalizationService.Get("menu_title");
         }
 
-        if (PlayButtonText() != null)
-        {
-            PlayButtonText().text = LocalizationService.Get("play");
-        }
-
         UpdateProgressText();
-    }
-
-    private Text PlayButtonText()
-    {
-        // Можно заменить на прямую ссылку в Inspector, если хочешь.
-        return null;
     }
 
     private void UpdateProgressText()
     {
-        if (progressText != null)
+        if (progressText != null && save != null)
         {
             progressText.text = LocalizationService.Format("menu_progress", save.currentLevel);
         }
@@ -115,38 +199,68 @@ public class MenuManager : MonoBehaviour
 
     private void BindSettings()
     {
+        if (save == null)
+            return;
+
         if (musicToggle != null)
         {
             musicToggle.isOn = save.musicEnabled;
+            musicToggle.onValueChanged.RemoveAllListeners();
             musicToggle.onValueChanged.AddListener(OnMusicChanged);
         }
 
         if (sfxToggle != null)
         {
             sfxToggle.isOn = save.sfxEnabled;
+            sfxToggle.onValueChanged.RemoveAllListeners();
             sfxToggle.onValueChanged.AddListener(OnSfxChanged);
         }
     }
 
     private void OnMusicChanged(bool value)
     {
-        save.musicEnabled = value;
-        SaveService.Save(save);
+        if (save == null)
+            return;
 
-        // Временное решение до нормального AudioManager.
+        save.musicEnabled = value;
+        SaveService.Save();
+
         AudioListener.volume = value ? 1f : 0f;
     }
 
     private void OnSfxChanged(bool value)
     {
-        save.sfxEnabled = value;
-        SaveService.Save(save);
+        if (save == null)
+            return;
 
-        // Позже здесь будем включать/выключать игровые эффекты.
+        save.sfxEnabled = value;
+        SaveService.Save();
     }
 
     public void OnPlayClicked()
     {
+        if (!SaveService.IsLoaded)
+        {
+            ShowToast("Игра ещё загружается.");
+            return;
+        }
+
+        if (levelSelect != null)
+        {
+            if (mainMenuPanel != null)
+            {
+                mainMenuPanel.SetActive(false);
+            }
+
+            if (settingsPanel != null)
+            {
+                settingsPanel.SetActive(false);
+            }
+
+            levelSelect.Show();
+            return;
+        }
+
         SceneManager.LoadScene("Game");
     }
 
@@ -174,12 +288,6 @@ public class MenuManager : MonoBehaviour
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #endif
-    }
-
-    private void ShowMainMenu()
-    {
-        mainMenuPanel?.SetActive(true);
-        settingsPanel?.SetActive(false);
     }
 
     private void ShowToast(string message)

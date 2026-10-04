@@ -3,6 +3,7 @@ using System;
 public interface IPlatformService
 {
     bool IsInitialized { get; }
+    bool IsSavesReady { get; }
 
     void Initialize(Action<bool> onComplete);
 

@@ -1,50 +1,98 @@
-using UnityEngine;
 using System;
+using UnityEngine;
 
 public static class SaveService
 {
-    private const string SaveKey = "ring_lock_save_v1";
+    public static SaveData Data { get; private set; } = new SaveData();
 
-    public static SaveData Load()
+    public static bool IsLoaded { get; private set; }
+
+    public static event Action<SaveData> OnLoaded;
+
+    public static void LoadFromPlatform()
     {
-        if (PlatformBootstrap.Platform == null)
-        {
-            Debug.LogWarning("Platform is not initialized yet. Using default save.");
-            return new SaveData();
-        }
+        if (IsLoaded)
+            return;
 
-        string json = PlatformBootstrap.Platform.LoadProgress(SaveKey);
-
-        if (string.IsNullOrEmpty(json))
-        {
-            return new SaveData();
-        }
-
-        try
-        {
-            return JsonUtility.FromJson<SaveData>(json);
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("Save corrupted: " + e.Message);
-            return new SaveData();
-        }
-    }
-
-    public static void Save(SaveData data)
-    {
-        data.updatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-
-        string json = JsonUtility.ToJson(data);
+        string json = null;
 
         if (PlatformBootstrap.Platform != null)
         {
-            PlatformBootstrap.Platform.SaveProgress(SaveKey, json);
+            json = PlatformBootstrap.Platform.LoadProgress(SaveKeys.RingLockSaveV1);
+        }
+
+        // Локальный fallback/кэш.
+        if (string.IsNullOrEmpty(json))
+        {
+            json = PlayerPrefs.GetString(SaveKeys.RingLockSaveV1, string.Empty);
+        }
+
+        if (string.IsNullOrEmpty(json))
+        {
+            Data = new SaveData();
         }
         else
         {
-            PlayerPrefs.SetString(SaveKey, json);
-            PlayerPrefs.Save();
+            try
+            {
+                Data = JsonUtility.FromJson<SaveData>(json);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("SaveService: save corrupted: " + e.Message);
+                Data = new SaveData();
+            }
         }
+
+        NormalizeSave();
+        
+        IsLoaded = true;
+        OnLoaded?.Invoke(Data);
+    }
+
+    public static void Save()
+    {
+        if (!IsLoaded)
+        {
+            Debug.LogWarning("SaveService: save requested before load completed. Skipping.");
+            return;
+        }
+
+        NormalizeSave();
+
+        Data.updatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        string json = JsonUtility.ToJson(Data);
+
+        PlayerPrefs.SetString(SaveKeys.RingLockSaveV1, json);
+        PlayerPrefs.Save();
+
+        if (PlatformBootstrap.Platform != null)
+        {
+            PlatformBootstrap.Platform.SaveProgress(SaveKeys.RingLockSaveV1, json);
+        }
+    }
+
+    private static void NormalizeSave()
+    {
+        if (Data == null)
+        {
+            Data = new SaveData();
+        }
+
+        Data.version = Mathf.Max(1, Data.version);
+        Data.coins = Mathf.Max(0, Data.coins);
+
+        Data.currentLevel = Mathf.Max(1, Data.currentLevel);
+
+        if (Data.selectedLevel < 1)
+        {
+            Data.selectedLevel = Data.currentLevel;
+        }
+
+        Data.selectedLevel = Mathf.Clamp(Data.selectedLevel, 1, Data.currentLevel);
+
+        Data.bestScore = Mathf.Max(0, Data.bestScore);
+        Data.cooldownUpgradeLevel = Mathf.Clamp(Data.cooldownUpgradeLevel, 0, 2);
     }
 }
