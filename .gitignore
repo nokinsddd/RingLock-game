@@ -59,6 +59,8 @@
 # =========================================================
 /WebGLBuild/
 /WebGL Builds/
+/WebBuild/
+/WebBuild_*/
 /Build/
 /Builds/
 /Release/
