@@ -5,6 +5,10 @@ public class MockPlatformService : IPlatformService
 {
     public bool IsInitialized { get; private set; }
     public bool IsSavesReady => true;
+    public void SubmitLeaderboardScore(string technoName, int score)
+    => Debug.Log("[MockLeaderboard] SetLeaderboard name=" + technoName + " score=" + score);
+    //public void ShowLeaderboard(string id)
+    //=> Debug.Log("[MockLeaderboard] Show id=" + id + " (оверлей только в WebGL)");
 
     public void Initialize(Action<bool> onComplete)
     {
@@ -46,4 +50,9 @@ public class MockPlatformService : IPlatformService
     {
         return PlayerPrefs.GetString(key, string.Empty);
     }
+    public bool CanShowInterstitial()
+    {
+        return true;
+    }
+    
 }

@@ -82,10 +82,10 @@ LineRenderer:
   m_SortingOrder: 5
   m_MaskInteraction: 0
   m_Positions:
-  - {x: -0.1957893, y: 1.4871674, z: 0}
-  - {x: -0.06542908, y: 1.4985723, z: 0}
-  - {x: 0.065429084, y: 1.4985723, z: 0}
-  - {x: 0.1957893, y: 1.4871674, z: 0}
+  - {x: -0.1305262, y: 0.9914449, z: 0}
+  - {x: -0.043619383, y: 0.99904823, z: 0}
+  - {x: 0.04361939, y: 0.99904823, z: 0}
+  - {x: 0.1305262, y: 0.9914449, z: 0}
   m_Parameters:
     serializedVersion: 3
     widthMultiplier: 1
@@ -203,10 +203,25 @@ MonoBehaviour:
   arcWidth: 15
   visual: {fileID: 4712896892703075942}
   visualName: ZoneVisual
-  radius: 1.5
+  radius: 1
   thickness: 0.3
   segmentAngle: 6
   sortingOrder: 5
   zoneMaterial: {fileID: 0}
   successColor: {r: 0.24, g: 1, b: 0.48, a: 0.85}
   badColor: {r: 1, g: 0.23, b: 0.36, a: 0.9}
+  pulseDuration: 0.12
+  pulseWidthMultiplier: 2.2
+  pulseColor: {r: 1, g: 1, b: 1, a: 1}
+  perfectLineRenderer: {fileID: 0}
+  perfectColor: {r: 1, g: 0.85, b: 0.25, a: 1}
+  perfectWidthScale: 0.333
+  perfectMinArcWidth: 0
+  perfectEligibleMinWidth: 0
+  moveSpeed: 0
+  moveDirection: 1
+  invisActive: 0
+  isBonus: 0
+  invisCycle: 5.5
+  invisHidden: 2
+  invisFade: 0.75

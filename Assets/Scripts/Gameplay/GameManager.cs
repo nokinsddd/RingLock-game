@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
+using TMPro;
+using System;
 
 public class GameManager : MonoBehaviour
 {
@@ -10,6 +12,27 @@ public class GameManager : MonoBehaviour
     [SerializeField] private PickController pick;
     [SerializeField] private TapInput tapInput;
 
+    [Header("Result Buttons")]
+    [SerializeField] private GameObject winButtonsRoot;
+    [SerializeField] private GameObject loseButtonsRoot;
+
+    [SerializeField] private Button nextLevelButton;
+    [SerializeField] private Button doubleRewardButton;
+    [SerializeField] private Button secondChanceButton;
+    [SerializeField] private Button restartButton;
+    [SerializeField] private Button menuButton;
+
+
+    [Header("Result Button Texts Optional")]
+    [SerializeField] private TMP_Text nextLevelButtonText;
+    [SerializeField] private TMP_Text doubleRewardButtonText;
+    [SerializeField] private TMP_Text secondChanceButtonText;
+
+    [Header("Second Chance Settings")]
+    [SerializeField] private float secondChanceTimeBonus = 5f;
+    [SerializeField] private int secondChanceTapsBonus = 3;
+
+    [Header("Ring settings")]
     [Tooltip("Центр кольца. Зоны будут спавниться как дети этого объекта.")]
     [SerializeField] private Transform ringCenter;
 
@@ -77,14 +100,45 @@ public class GameManager : MonoBehaviour
     [Tooltip("Если свободное место не найдено, через сколько секунд попробовать заспавнить зону снова.")]
     [SerializeField] private float spawnRetryDelay = 0.2f;
 
+    [Header("Level Data")]
+    [SerializeField] private LevelDatabase levelDatabase;
+
+    [Header("Juice")]
+    [SerializeField] private Transform pickTip;
+
+    [Header("Moving Zones")]
+    [SerializeField] private bool movingZonesEnabled;
+    private int levelMoveDirection = 1;
+
+    [Header("Blinking Zones")]
+    [SerializeField] private bool blinkingZonesEnabled;
+
+    [Tooltip("Явный радиус зон. 0 = авто: брать радиус отмычки (Distance центр→pickTip), " +
+         "чтобы зоны легли ровно туда, где белая линия. >0 = ручной override в локальных " +
+         "единицах ringCenter (обычно = мировым, если scale кольца = 1).")]
+    [SerializeField] private float zoneRadius = 0f;
+
+    private LevelConfig currentConfig;
+    private int selectedLevel = 1;
+
+    private int tapsLeft;
+    private int missedTaps;
+    private int badZoneHits;
+
+    private float levelInvisCycle  = 5.5f;
+    private float levelInvisHidden = 2f;
+    private float levelInvisFade   = 0.75f;
+
     [Header("UI")]
     [SerializeField] private Text timerText;
     [SerializeField] private Text progressText;
+    [SerializeField] private Text LevelText;
     [SerializeField] private Text coinsText;
 
     [SerializeField] private GameObject resultPanel;
     [SerializeField] private Text resultTitleText;
     [SerializeField] private Text resultRewardText;
+    [SerializeField] private TMPro.TMP_Text tapsText;
 
     [Header("Level")]
     [SerializeField] private int targetSuccess = 10;
@@ -94,8 +148,36 @@ public class GameManager : MonoBehaviour
     [SerializeField] private int baseCoins = 10;
     [SerializeField] private int brokenPickPenalty = 3;
 
+    [Header("Interstitial Ads")]
+    [Tooltip("Минимальный интервал между interstitial, сек. Реклама показывается только после завершения попытки.")]
+    [SerializeField] private float interstitialMinInterval = 40f;
 
-    private int selectedLevel = 1;
+    [Tooltip("Панель обратного отсчёта перед interstitial. Может быть null — тогда отсчёт идёт без UI.")]
+    [SerializeField] private GameObject interstitialCountdownPanel;
+    [SerializeField] private TMP_Text interstitialCountdownText;
+
+    [Tooltip("Сколько секунд показывать отсчёт перед запуском interstitial. Если хочешь рекламу сразу после попытки — поставь 0.")]
+    [SerializeField] private float interstitialCountdownSeconds = 3f;
+
+    [Tooltip("Доп. пауза после отсчёта перед реальным ShowInterstitialAd.")]
+    [SerializeField] private float interstitialDelayAfterResult = 0.25f;
+
+    [Header("Interstitial Input Lock")]
+    [Tooltip("CanvasGroup на resultPanel. Если пустой — будет добавлен автоматически.")]
+    [SerializeField] private CanvasGroup resultCanvasGroup;
+
+    private bool resultInputLocked;
+    private bool resultOriginalBlocksRaycasts = true;
+
+    [Header("Campaign Cap")]
+    [Tooltip("Фолбэк-максимум уровней, если LevelDatabase не назначен или пуст. " +
+            "В релизе максимум берётся из самой базы (MaxLevelId).")]
+    [SerializeField] private int maxLevelFallback = 50;
+
+    private Coroutine interstitialRoutine;
+    private bool interstitialInProgress;
+
+
     private SaveData save;
     private bool levelStarted;
 
@@ -108,6 +190,11 @@ public class GameManager : MonoBehaviour
 
     private bool successSpawnScheduled;
     private bool badSpawnScheduled;
+    private bool rewardDoubled;
+    private bool secondChanceUsed;
+    private int lastReward;
+    private int lastStars;
+    private int perfectHits;
 
     private readonly List<Zone> activeSuccessZones = new List<Zone>();
     private readonly List<Zone> activeBadZones = new List<Zone>();
@@ -124,6 +211,7 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
+        BindJuiceActions();
         if (resultPanel != null)
         {
             resultPanel.SetActive(false);
@@ -152,9 +240,31 @@ public class GameManager : MonoBehaviour
         {
             resultPanel.SetActive(false);
         }
+
+        if (interstitialMinInterval <= 0f)
+            interstitialMinInterval = 40f;
+
+        if (interstitialCountdownSeconds < 0f)
+            interstitialCountdownSeconds = 0f;
+
+        if (interstitialDelayAfterResult < 0f)
+            interstitialDelayAfterResult = 0f;
+
+        InterstitialScheduler.MinIntervalSeconds = interstitialMinInterval;
+
+        if (resultCanvasGroup == null && resultPanel != null)
+            resultCanvasGroup = resultPanel.AddComponent<CanvasGroup>();
+
+        if (resultCanvasGroup != null)
+            resultOriginalBlocksRaycasts = resultCanvasGroup.blocksRaycasts;
     }
+
     private void OnDestroy()
     {
+        MusicManager.Instance?.StopTick();
+
+        CancelInterstitial();
+        
         if (tapInput != null)
         {
             tapInput.OnTap -= HandleTap;
@@ -219,16 +329,43 @@ public class GameManager : MonoBehaviour
     public void StartLevel()
     {
         StopAllCoroutines();
+        CancelInterstitial();
         ClearAllZones();
-        
+
         successSpawnScheduled = false;
         badSpawnScheduled = false;
 
         state = GameState.Playing;
-        selectedLevel = save != null ? Mathf.Max(1, save.selectedLevel) : 1;
-        timeLeft = levelDuration;
+
+        int maxLevel = GetEffectiveMaxLevel();
+
+        selectedLevel = save != null
+            ? Mathf.Clamp(save.selectedLevel, 1, maxLevel)
+            : 1;
+
+        if (save != null && save.selectedLevel != selectedLevel)
+        {
+            save.selectedLevel = selectedLevel;
+        }
+
+        ApplyLevelConfig();
+
+        timeLeft = levelDuration + GetStartTimeBonus();
         successCount = 0;
         brokenPicks = 0;
+
+        missedTaps = 0;
+        badZoneHits = 0;
+        perfectHits = 0;
+
+        rewardDoubled = false;
+        secondChanceUsed = false;
+        lastReward = 0;
+        lastStars = 0;
+
+        tapsLeft = currentConfig != null && currentConfig.HasMechanic(LevelMechanic.LimitedTaps)
+            ? currentConfig.limitedTaps + GetExtraTapBonus()
+            : -1;
 
         ringRadius = ResolveRingRadius();
 
@@ -246,6 +383,187 @@ public class GameManager : MonoBehaviour
 
         SpawnInitialZones();
         UpdateHUD();
+
+        MusicManager.Instance?.PlayGameplay();
+    }
+
+    private void ApplyLevelConfig()
+    {
+        if (levelDatabase != null)
+        {
+            currentConfig = levelDatabase.GetLevel(selectedLevel);
+        }
+        else
+        {
+            currentConfig = LevelConfig.CreateFallback(selectedLevel);
+        }
+
+        if (currentConfig == null)
+        {
+            currentConfig = LevelConfig.CreateFallback(selectedLevel);
+        }
+
+        targetSuccess = Mathf.Max(1, currentConfig.targetSuccess);
+        levelDuration = Mathf.Max(5f, currentConfig.duration);
+
+        if (pick != null)
+        {
+            pick.speed = Mathf.Max(10f, currentConfig.pickSpeed);
+        }
+
+        maxSuccessZones = Mathf.Max(1, currentConfig.maxSuccessZones);
+
+        bool hasBadZones = currentConfig.HasMechanic(LevelMechanic.BadZones);
+        maxBadZones = hasBadZones ? Mathf.Max(0, currentConfig.maxBadZones) : 0;
+
+        minSuccessArcWidth = Mathf.Clamp(currentConfig.successMinWidth, 5f, 170f);
+        maxSuccessArcWidth = Mathf.Clamp(currentConfig.successMaxWidth, minSuccessArcWidth + 1f, 170f);
+
+        minBadArcWidth = Mathf.Clamp(currentConfig.badMinWidth, 5f, 170f);
+        maxBadArcWidth = Mathf.Clamp(currentConfig.badMaxWidth, minBadArcWidth + 1f, 170f);
+
+        bool hasShrinking = currentConfig.HasMechanic(LevelMechanic.ShrinkingSuccess);
+        successShrinkSpeed = hasShrinking ? Mathf.Max(0f, currentConfig.successShrinkSpeed) : 0f;
+
+        bool hasGrowing = currentConfig.HasMechanic(LevelMechanic.GrowingBad);
+        badGrowSpeed = hasGrowing ? Mathf.Max(0f, currentConfig.badGrowSpeed) : 0f;
+
+        bool hasMoving = currentConfig.HasMechanic(LevelMechanic.MovingZones);
+        movingZonesEnabled = hasMoving;
+
+        levelMoveDirection = UnityEngine.Random.value < 0.5f ? -1 : 1;
+
+        bool hasBlinking = currentConfig.HasMechanic(LevelMechanic.BlinkingZones);
+        blinkingZonesEnabled = hasBlinking;
+
+        float cCycle  = currentConfig.invisCycle;
+        float cHidden = currentConfig.invisHidden;
+        float cFade   = currentConfig.invisFade;
+
+        levelInvisCycle  = cCycle  > 0.3f ? cCycle  : 5.5f;
+        levelInvisHidden = cHidden >= 0f  ? cHidden : 2f;
+        levelInvisFade   = cFade   >= 0.05f ? cFade : 0.75f;
+    }
+
+    private float GetStartTimeBonus()
+    {
+        if (save == null) return 0f;
+        return save.startTimeUpgradeLevel * 3f;   // +3 сек за уровень
+    }
+
+    private int GetExtraTapBonus()
+    {
+        if (save == null) return 0;
+        return save.extraTapUpgradeLevel;          // +1 тап за уровень
+    }
+
+    private float GetPerfectBonusPercent()
+    {
+        if (save == null) return 0f;
+        return save.perfectBonusUpgradeLevel * 10f; // +10% за уровень
+    }
+
+    private int GetEffectiveMaxLevel()
+    {
+        if (levelDatabase != null)
+        {
+            int dbMax = levelDatabase.MaxLevelId;
+
+            if (dbMax > 0)
+                return dbMax;
+        }
+
+        return Mathf.Max(1, maxLevelFallback);
+    }
+
+    private void CancelInterstitial()
+    {
+        if (interstitialRoutine != null)
+        {
+            StopCoroutine(interstitialRoutine);
+            interstitialRoutine = null;
+        }
+
+        if (interstitialInProgress)
+        {
+            interstitialInProgress = false;
+            InterstitialScheduler.Cancel();
+        }
+
+        HideInterstitialCountdown();
+        UnlockResultInput();
+    }
+
+    private bool CanShowInterstitialNow()
+    {
+        return PlatformBootstrap.IsPlatformReady &&
+            PlatformBootstrap.Platform != null &&
+            PlatformBootstrap.Platform.CanShowInterstitial();
+    }
+
+    private void LockResultInput()
+    {
+        if (resultCanvasGroup == null)
+            return;
+
+        resultCanvasGroup.interactable = false;
+        resultCanvasGroup.blocksRaycasts = true;
+        resultInputLocked = true;
+    }
+
+    private void UnlockResultInput()
+    {
+        if (!resultInputLocked)
+            return;
+
+        resultInputLocked = false;
+
+        if (resultCanvasGroup != null)
+        {
+            resultCanvasGroup.interactable = true;
+            resultCanvasGroup.blocksRaycasts = resultOriginalBlocksRaycasts;
+        }
+    }
+
+    private void FinishInterstitial(bool success)
+    {
+        interstitialRoutine = null;
+
+        if (interstitialInProgress)
+        {
+            interstitialInProgress = false;
+            InterstitialScheduler.Complete();
+        }
+
+        HideInterstitialCountdown();
+        UnlockResultInput();
+
+        if (success)
+            Debug.Log("GameManager: interstitial shown successfully.");
+        else
+            Debug.Log("GameManager: interstitial skipped or failed.");
+    }
+
+    private void SetInterstitialPreparingText()
+    {
+        if (interstitialCountdownText == null)
+            return;
+
+        interstitialCountdownText.text = "...";
+    }
+
+    private void ScheduleInterstitialCheck()
+    {
+        CancelInterstitial();
+
+        if (!InterstitialScheduler.CanShow())
+            return;
+
+        if (!CanShowInterstitialNow())
+            return;
+
+        LockResultInput();
+        interstitialRoutine = StartCoroutine(InterstitialCountdownRoutine());
     }
 
     public void Restart()
@@ -288,6 +606,14 @@ public class GameManager : MonoBehaviour
 
         if (pick == null || pick.isBroken)
             return;
+
+        if (tapsLeft == 0)
+        {
+            Lose();
+            return;
+        }
+
+        tapsLeft--;
 
         Zone hitZone = GetHitZone();
 
@@ -336,8 +662,24 @@ public class GameManager : MonoBehaviour
 
     private void HitSuccessZone(Zone zone)
     {
+        if (zone == null)
+            return;
+
+        bool perfect = pick != null && zone.IsPerfectHit(pick.angle);
+
+        if (perfect)
+        {
+            perfectHits++;
+        }
+
         successCount++;
-        pick.Reverse();
+
+        if (pick != null)
+        {
+            pick.Reverse();
+        }
+
+        JuiceManager.Instance?.PlaySuccess(GetEffectPosition(), perfect);
 
         RemoveZone(zone);
 
@@ -347,25 +689,67 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        // Успешная зона появляется сразу после успешного нажатия.
         SpawnSuccessZone();
     }
 
     private void HitBadZone(Zone zone)
     {
-        successCount = Mathf.Max(0, successCount - 1);
+        if (zone == null)
+            return;
+
+        badZoneHits++;
+
+        bool progressLost = currentConfig != null &&
+                            currentConfig.nodeType == LevelNodeType.Boss;
+
+        float penalty = currentConfig != null
+            ? currentConfig.badZoneTimePenalty
+            : 1.5f;
+
+        JuiceManager.Instance?.PlayBad(GetEffectPosition(), penalty, progressLost);
 
         BreakPick();
 
+        timeLeft = Mathf.Max(0f, timeLeft - penalty);
+
+        if (progressLost)
+        {
+            successCount = Mathf.Max(0, successCount - 1);
+        }
+
         RemoveZone(zone);
 
-        // Плохая зона исчезает после попадания и появляется позже.
         StartCoroutine(ScheduleBadZoneRespawn());
+
+        if (timeLeft <= 0f)
+        {
+            Lose();
+        }
     }
 
     private void Miss()
     {
+        missedTaps++;
+
+        JuiceManager.Instance?.PlayMiss(GetEffectPosition());
+
         BreakPick();
+
+        if (tapsLeft == 0)
+        {
+            Lose();
+        }
+    }
+
+    private Vector3 GetEffectPosition()
+    {
+        if (pickTip != null)
+            return pickTip.position;
+
+        if (pick != null)
+            return pick.transform.position;
+
+        return Vector3.zero;
     }
 
     private void BreakPick()
@@ -401,8 +785,28 @@ public class GameManager : MonoBehaviour
         if (zone == null)
             return;
 
-        zone.Configure(ZoneType.Success, ringRadius, width);
-        zone.SetAngle(angle);
+        zone.Configure(
+            ZoneType.Success,
+            angle,
+            ringRadius,
+            width
+        );
+
+        zone.SetPerfectZoneSettings(
+            currentConfig != null && currentConfig.enablePerfectZones,
+            currentConfig != null ? currentConfig.perfectZoneScale : 0.333f,
+            currentConfig != null ? currentConfig.perfectMinArcWidth : 0f,
+            currentConfig != null ? currentConfig.perfectEligibleMinWidth : 0f
+        );
+
+        float moveSpd = currentConfig != null ? currentConfig.movingZoneSpeed : 0f;
+
+        zone.SetMoveSettings(movingZonesEnabled, moveSpd, levelMoveDirection);
+        zone.SetInvisibility(
+            blinkingZonesEnabled,
+            levelInvisCycle,
+            levelInvisHidden,
+            levelInvisFade);
 
         activeSuccessZones.Add(zone);
     }
@@ -426,8 +830,22 @@ public class GameManager : MonoBehaviour
         if (zone == null)
             return;
 
-        zone.Configure(ZoneType.Bad, ringRadius, width);
-        zone.SetAngle(angle);
+        zone.Configure(
+            ZoneType.Bad,
+            angle,
+            ringRadius,
+            width
+        );
+
+        float moveSpd = currentConfig != null ? currentConfig.movingZoneSpeed : 0f;
+
+        zone.SetMoveSettings(movingZonesEnabled, moveSpd, levelMoveDirection);
+
+        zone.SetInvisibility(
+            false,
+            levelInvisCycle,
+            levelInvisHidden,
+            levelInvisFade);
 
         activeBadZones.Add(zone);
 
@@ -464,6 +882,16 @@ public class GameManager : MonoBehaviour
         {
             SpawnSuccessZone();
         }
+    }
+
+    private float GetPickAngle()
+    {
+        if (pick != null)
+        {
+            return pick.transform.eulerAngles.z;
+        }
+
+        return 0f;
     }
 
     private IEnumerator RetrySpawnBadZoneRoutine()
@@ -649,8 +1077,8 @@ public class GameManager : MonoBehaviour
 
         for (int attempt = 0; attempt < spawnAttempts; attempt++)
         {
-            float candidateWidth = Random.Range(minWidth, maxWidth);
-            float candidateAngle = Random.Range(0f, 360f);
+            float candidateWidth = UnityEngine.Random.Range(minWidth, maxWidth);
+            float candidateAngle = UnityEngine.Random.Range(0f, 360f);
 
             if (IsZoneAngleValid(candidateAngle, candidateWidth))
             {
@@ -737,45 +1165,29 @@ public class GameManager : MonoBehaviour
 
     private float ResolveRingRadius()
     {
-        if (ringVisual == null)
+        // 1. Ручной override.
+        if (zoneRadius > 0.001f)
+            return zoneRadius;
+
+        // 2. Радиус отмычки = расстояние от центра кольца до кончика отмычки.
+        //    Это и есть «там же, где белая линия»: зоны встают на игровую окружность,
+        //    а НЕ на внешний край декора-кольца (раньше отсюда и был вылет наружу).
+        //    Вращение pick вокруг центра не меняет это расстояние, поэтому радиус стабилен.
+        if (ringCenter != null && pickTip != null)
         {
-            return fallbackRadius;
+            float dist = Vector3.Distance(ringCenter.position, pickTip.position);
+
+            // Перевод мировых единиц в локальные ringCenter (зоны — его дети,
+            // дуга LineRenderer строится в локальных координатах зоны).
+            float scale = ringCenter.lossyScale.x;
+            if (scale > 0.001f)
+                dist /= scale;
+
+            if (dist > 0.001f)
+                return dist;
         }
 
-        // Вариант 1: если на RingVisual есть CircleCollider2D.
-        CircleCollider2D circleCollider = ringVisual.GetComponent<CircleCollider2D>();
-
-        if (circleCollider != null && circleCollider.radius > 0.001f)
-        {
-            return circleCollider.radius * ringVisual.lossyScale.y;
-        }
-
-        // Вариант 2: если на RingVisual или его детях есть SpriteRenderer.
-        SpriteRenderer spriteRenderer = ringVisual.GetComponent<SpriteRenderer>();
-
-        if (spriteRenderer == null)
-        {
-            spriteRenderer = ringVisual.GetComponentInChildren<SpriteRenderer>(true);
-        }
-
-        if (spriteRenderer != null)
-        {
-            // bounds — мировые границы спрайта.
-            // extents.y — половина высоты, то есть радиус для круга/кольца.
-            float radius = spriteRenderer.bounds.extents.y;
-
-            if (radius > 0.001f)
-            {
-                return radius;
-            }
-        }
-
-        // Вариант 3: если RingVisual просто масштабирован как радиус.
-        if (ringVisual.lossyScale.y > 0.001f)
-        {
-            return ringVisual.lossyScale.y;
-        }
-
+        // 3. Фолбэк.
         return fallbackRadius;
     }
 
@@ -795,15 +1207,26 @@ public class GameManager : MonoBehaviour
     {
         state = GameState.Win;
 
+        MusicManager.Instance?.StopTick();
+
+        int stars = CalculateStars();
+
         int reward = CalculateReward();
+        reward = ApplyStarReward(reward, stars);
+
+        lastReward = reward;
+        lastStars = stars;
 
         if (save != null)
         {
             save.coins += reward;
 
+            SaveService.SetStars(selectedLevel, stars);
+
+            int maxLevel = GetEffectiveMaxLevel();
             bool unlockedNewLevel = false;
 
-            if (save.selectedLevel >= save.currentLevel)
+            if (selectedLevel >= save.currentLevel && selectedLevel < maxLevel)
             {
                 save.currentLevel++;
                 unlockedNewLevel = true;
@@ -813,11 +1236,52 @@ public class GameManager : MonoBehaviour
             {
                 save.selectedLevel = save.currentLevel;
             }
+            else
+            {
+                save.selectedLevel = selectedLevel;
+            }
 
             SaveService.Save();
         }
 
-        ShowResult("Замок открыт", reward);
+        JuiceManager.Instance?.PlayWin(GetEffectPosition());
+
+       ShowResult(true, reward, stars, perfectHits);
+
+        ScheduleInterstitialCheck();
+    }
+
+    private int CalculateStars()
+    {
+        int stars = 1;
+
+        if (brokenPicks == 1)
+        {
+            stars = 2;
+        }
+
+        if (brokenPicks == 0 && missedTaps == 0 && badZoneHits == 0)
+        {
+            stars = 3;
+        }
+
+        return stars;
+    }
+
+    private int ApplyStarReward(int baseReward, int stars)
+    {
+        float multiplier = 1f;
+
+        if (stars == 2)
+        {
+            multiplier = 1.3f;
+        }
+        else if (stars == 3)
+        {
+            multiplier = 1.6f;
+        }
+
+        return Mathf.Max(1, Mathf.RoundToInt(baseReward * multiplier));
     }
 
         public void OnquitClicked()
@@ -828,54 +1292,438 @@ public class GameManager : MonoBehaviour
     private void Lose()
     {
         state = GameState.Lose;
-        ShowResult("Время вышло", 0);
+
+        MusicManager.Instance?.StopTick();
+
+        JuiceManager.Instance?.PlayLose(GetEffectPosition());
+
+        ShowResult(false, 0, 0);
+
+        ScheduleInterstitialCheck();
     }
 
     private int CalculateReward()
     {
-        int timeBonus = Mathf.FloorToInt(timeLeft);
-        int penalty = brokenPicks * brokenPickPenalty;
+        if (currentConfig == null)
+            return 10;
 
-        int reward = baseCoins + timeBonus - penalty;
+        int baseReward = Mathf.Max(1, currentConfig.baseReward);
 
-        return Mathf.Max(1, reward);
+        float perPerfect = currentConfig.perfectHitRewardPercent + GetPerfectBonusPercent();
+        float maxPercent = currentConfig.maxPerfectHitRewardPercent + GetPerfectBonusPercent();
+
+        float perfectPercent = perfectHits * perPerfect;
+        perfectPercent = Mathf.Clamp(perfectPercent, 0f, maxPercent);
+
+        float perfectMultiplier = 1f + perfectPercent / 100f;
+
+        float bossMultiplier = 1f;
+
+        if (currentConfig.nodeType == LevelNodeType.Boss)
+        {
+            bossMultiplier = Mathf.Max(1f, currentConfig.bossRewardMultiplier);
+        }
+
+        float total = baseReward * perfectMultiplier * bossMultiplier;
+
+        return Mathf.Max(1, Mathf.RoundToInt(total));
     }
 
-    private void ShowResult(string title, int reward)
+    private void ShowResult(bool isWin, int reward, int stars, int perfect = 0)
     {
-        if (resultPanel != null)
-        {
-            resultPanel.SetActive(true);
-        }
+        if (resultPanel == null)
+            return;
+
+        resultPanel.SetActive(true);
+
+        HideInterstitialCountdown();
+
+        if (isWin)
+            MusicManager.Instance?.PlayWin();
+        else
+            MusicManager.Instance?.PlayLose();
 
         if (resultTitleText != null)
         {
-            resultTitleText.text = title;
+            resultTitleText.text = isWin
+                ? LocalizationService.Get("win_title")
+                : LocalizationService.Get("lose_title");
         }
 
         if (resultRewardText != null)
         {
-            resultRewardText.text = $"Награда: {reward}";
+            if (isWin)
+            {
+                string starsText = stars > 0
+                    ?new string('*', stars)
+                    : string.Empty;
+
+                string perfectText = perfect > 0
+                    ?LocalizationService.Format("perfect_count", perfect)
+                    : string.Empty;
+
+                resultRewardText.text =
+                    LocalizationService.Format("reward_summary", reward) +
+                    "\n" +
+                    perfectText +
+                    "\n" +
+                    starsText;
+            }
+            else
+            {
+                resultRewardText.text = LocalizationService.Get("lose_message");
+            }
+        }
+
+        if (winButtonsRoot != null)
+        {
+            winButtonsRoot.SetActive(isWin);
+        }
+
+        if (loseButtonsRoot != null)
+        {
+            loseButtonsRoot.SetActive(!isWin);
+        }
+
+        RefreshResultButtons();
+        UpdateHUD();
+    }
+
+    private void RefreshResultButtons()
+    {
+        bool adsReady = PlatformBootstrap.IsPlatformReady && PlatformBootstrap.Platform != null;
+
+        if (nextLevelButton != null)
+        {
+            bool canGoNext = CanGoNextLevel();
+
+            // Полностью скрываем кнопку, когда следующего уровня нет.
+            nextLevelButton.gameObject.SetActive(canGoNext);
+            nextLevelButton.interactable = canGoNext;
+
+            if (canGoNext)
+            {
+                SetButtonText(
+                    nextLevelButtonText,
+                    nextLevelButton,
+                    LocalizationService.Get("next_level"));
+            }
+        }
+
+        if (doubleRewardButton != null)
+        {
+            bool shouldShowDoubleReward = state == GameState.Win && (adsReady || rewardDoubled);
+
+            doubleRewardButton.gameObject.SetActive(shouldShowDoubleReward);
+            doubleRewardButton.interactable = shouldShowDoubleReward && !rewardDoubled && adsReady;
+
+            string doubleText = rewardDoubled
+                ? LocalizationService.Get("reward_received")
+                : LocalizationService.Get("double_reward");
+
+            SetButtonText(doubleRewardButtonText, doubleRewardButton, doubleText);
+        }
+
+        if (secondChanceButton != null)
+        {
+            bool shouldShowSecondChance = state == GameState.Lose && (adsReady || secondChanceUsed);
+
+            secondChanceButton.gameObject.SetActive(shouldShowSecondChance);
+            secondChanceButton.interactable = shouldShowSecondChance && !secondChanceUsed && adsReady;
+
+            string secondText = secondChanceUsed
+                ? LocalizationService.Get("used")
+                : LocalizationService.Get("second_chance");
+
+            SetButtonText(secondChanceButtonText, secondChanceButton, secondText);
+        }
+    }
+
+    private bool CanGoNextLevel()
+    {
+        if (save == null)
+            return false;
+
+        int maxLevel = GetEffectiveMaxLevel();
+
+        // За последним уровнем следующего нет никогда.
+        if (selectedLevel >= maxLevel)
+            return false;
+
+        return selectedLevel + 1 <= save.currentLevel;
+    }
+
+    public void OnNextLevelClicked()
+    {
+        if (state != GameState.Win)
+            return;
+
+        if (!CanGoNextLevel())
+            return;
+
+        int nextLevel = selectedLevel + 1;
+
+        if (save != null)
+        {
+            save.selectedLevel = nextLevel;
+            SaveService.Save();
+        }
+
+        StartLevel();
+    }
+
+    public void OnDoubleRewardClicked()
+    {
+        if (state != GameState.Win)
+            return;
+
+        if (rewardDoubled)
+            return;
+
+        var platform = PlatformBootstrap.Platform;
+
+        if (platform == null || !PlatformBootstrap.IsPlatformReady)
+            return;
+
+        if (doubleRewardButton != null)
+        {
+            doubleRewardButton.interactable = false;
+        }
+
+        CancelInterstitial();
+
+        platform.ShowRewardedAd(success =>
+        {
+            if (success && !rewardDoubled && state == GameState.Win)
+            {
+                rewardDoubled = true;
+
+                if (save != null)
+                {
+                    save.coins += lastReward;
+                    SaveService.Save();
+                }
+
+                if (resultRewardText != null)
+                {
+                    int totalReward = lastReward * 2;
+                    string starsText = lastStars > 0 ? " | " + new string('*', lastStars) : string.Empty;
+                    resultRewardText.text = $"Награда: {totalReward}{starsText}";
+                }
+
+                UpdateHUD();
+            }
+
+            RefreshResultButtons();
+        });
+    }
+
+    public void OnSecondChanceClicked()
+    {
+        if (state != GameState.Lose)
+            return;
+
+        if (secondChanceUsed)
+            return;
+
+        var platform = PlatformBootstrap.Platform;
+
+        if (platform == null || !PlatformBootstrap.IsPlatformReady)
+            return;
+
+        if (secondChanceButton != null)
+        {
+            secondChanceButton.interactable = false;
+        }
+
+        CancelInterstitial();
+
+        platform.ShowRewardedAd(success =>
+        {
+            if (success && !secondChanceUsed && state == GameState.Lose)
+            {
+                secondChanceUsed = true;
+                ReviveAfterSecondChance();
+            }
+            else
+            {
+                RefreshResultButtons();
+            }
+        });
+    }
+
+    private void ReviveAfterSecondChance()
+    {
+        state = GameState.Playing;
+
+        MusicManager.Instance?.PlayGameplay();
+
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(false);
+        }
+
+        if (pick != null)
+        {
+            pick.Restore();
+        }
+
+        timeLeft += secondChanceTimeBonus;
+
+        if (currentConfig != null && currentConfig.HasMechanic(LevelMechanic.LimitedTaps))
+        {
+            tapsLeft = Mathf.Max(0, tapsLeft) + secondChanceTapsBonus;
+        }
+
+        if (activeSuccessZones != null && activeSuccessZones.Count == 0)
+        {
+            SpawnSuccessZone();
         }
 
         UpdateHUD();
+    }
+
+    private void SetButtonText(TMP_Text assignedText, Button button, string text)
+    {
+        if (assignedText != null)
+        {
+            assignedText.text = text;
+            return;
+        }
+
+        if (button != null)
+        {
+            TMP_Text childText = button.GetComponentInChildren<TMP_Text>(true);
+
+            if (childText != null)
+            {
+                childText.text = text;
+            }
+        }
+    }
+
+    private IEnumerator InterstitialCountdownRoutine()
+    {
+        interstitialInProgress = true;
+        InterstitialScheduler.Begin();
+
+        ShowInterstitialCountdown();
+        LockResultInput();
+
+        float duration = Mathf.Max(0f, interstitialCountdownSeconds);
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            if (state != GameState.Win && state != GameState.Lose)
+            {
+                FinishInterstitial(false);
+                yield break;
+            }
+
+            if (resultPanel == null || !resultPanel.activeSelf)
+            {
+                FinishInterstitial(false);
+                yield break;
+            }
+
+            elapsed += Time.unscaledDeltaTime;
+            UpdateInterstitialCountdownText(duration - elapsed);
+            yield return null;
+        }
+
+        SetInterstitialPreparingText();
+
+        if (interstitialDelayAfterResult > 0f)
+            yield return new WaitForSecondsRealtime(interstitialDelayAfterResult);
+
+        if (state != GameState.Win && state != GameState.Lose)
+        {
+            FinishInterstitial(false);
+            yield break;
+        }
+
+        if (!CanShowInterstitialNow())
+        {
+            FinishInterstitial(false);
+            yield break;
+        }
+
+        var platform = PlatformBootstrap.Platform;
+        if (platform == null || !PlatformBootstrap.IsPlatformReady)
+        {
+            FinishInterstitial(false);
+            yield break;
+        }
+
+        InterstitialScheduler.MarkAttempted();
+
+        platform.ShowInterstitialAd(success =>
+        {
+            FinishInterstitial(success);
+        });
+    }
+
+    private void ShowInterstitialCountdown()
+    {
+        if (interstitialCountdownPanel != null)
+            interstitialCountdownPanel.SetActive(true);
+
+        UpdateInterstitialCountdownText(interstitialCountdownSeconds);
+    }
+
+    private void HideInterstitialCountdown()
+    {
+        if (interstitialCountdownPanel != null)
+            interstitialCountdownPanel.SetActive(false);
+    }
+
+    private void UpdateInterstitialCountdownText(float remaining)
+    {
+        if (interstitialCountdownText == null)
+            return;
+
+        int secs = Mathf.CeilToInt(Mathf.Max(0f, remaining));
+        if (secs < 1)
+            return; // не показываем 0 — оставим последнее "1" до скрытия панели
+
+        interstitialCountdownText.text = LocalizationService.Format("interstitial_countdown", secs);
     }
 
     private void UpdateHUD()
     {
         if (timerText != null)
         {
-            timerText.text = $"Time: {timeLeft:F1}";
+            timerText.text = Mathf.CeilToInt(timeLeft).ToString();
         }
 
         if (progressText != null)
         {
-            progressText.text = $"Progress: {successCount}/{targetSuccess}";
+            progressText.text = $"{successCount}/{targetSuccess}";
+        }
+
+        if (LevelText != null)
+        {
+            LevelText.text = LocalizationService.Format("selected_level", selectedLevel);
         }
 
         if (coinsText != null && save != null)
         {
-            coinsText.text = $"Coins: {save.coins}";
+            coinsText.text = save.coins.ToString();
+        }
+
+        if (tapsText != null)
+        {
+            if (currentConfig != null && currentConfig.HasMechanic(LevelMechanic.LimitedTaps))
+            {
+                tapsText.gameObject.SetActive(true);
+                tapsText.text = LocalizationService.Format("taps_count", Mathf.Max(0, tapsLeft));
+
+            }
+            else
+            {
+                tapsText.gameObject.SetActive(false);
+            }
         }
     }
 
@@ -1018,5 +1866,24 @@ public class GameManager : MonoBehaviour
         }
 
         return Mathf.Max(0f, maxWidth);
+    }
+
+    private void BindJuiceActions()
+    {
+        Wire(nextLevelButton,    OnNextLevelClicked);   // сверь имя
+        Wire(restartButton,      Restart);     // сверь имя
+        Wire(menuButton,         OnquitClicked);        // сверь имя
+    }
+
+    private static void Wire(Button b, Action action)
+    {
+        if (b == null)
+            return;
+
+        ButtonJuice juice = b.GetComponent<ButtonJuice>();
+        if (juice != null)
+            juice.SetAction(action);
+        else
+            Debug.LogWarning("GameManager: на кнопке '" + b.name + "' нет ButtonJuice.");
     }
 }

@@ -8,8 +8,6 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
 {
     private const string RewardId = "RingLockReward";
 
-    // Не 10 секунд. Достаточно короткого окна.
-    // Если SDK Яндекс Игр работает, onGetSDKData обычно приходит быстро.
     private const float SavesTimeoutSeconds = 3f;
 
     private const float AdStartTimeoutSeconds = 5f;
@@ -22,6 +20,7 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
     private bool savesLoaded;
     private bool gameReadySent;
     private bool subscribed;
+    private bool cloudActuallyRead;
 
     private Action<bool> initCallback;
     private Coroutine initRoutine;
@@ -72,13 +71,19 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
 
     private void OnGetSDKData()
     {
+        if (!cloudActuallyRead)
+        {
+            cloudActuallyRead = true;
+            SaveService.MarkCloudReadDone();
+        }
+
         if (savesLoaded)
+        {
+            FlushPendingSave();
             return;
+        }
 
         savesLoaded = true;
-
-        Debug.Log($"[{Time.realtimeSinceStartup:F2}] YandexGamesPlatformService: onGetSDKData received. Saves are ready.");
-
         FlushPendingSave();
     }
 
@@ -121,7 +126,18 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
         }
     }
 
-    private IEnumerator InitializeRoutine()
+    public bool CanShowInterstitial()
+    {
+        if (!initialized)
+            return false;
+
+        if (interstitialCallback != null)
+            return false;
+
+        return YG2.isTimerAdvCompleted;
+    }
+
+   private IEnumerator InitializeRoutine()
     {
         float timer = 0f;
 
@@ -137,16 +153,29 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
         {
             Debug.LogWarning(
                 $"[{Time.realtimeSinceStartup:F2}] YandexGamesPlatformService: onGetSDKData не пришёл за {SavesTimeoutSeconds} сек. " +
-                "Переходим в fallback-режим. Игра продолжит работу локально/с текущими данными YG2.saves."
+                "Работаем локально. Как только облако дочитается — SaveService догонит его сам " +
+                "(см. MarkCloudReadDone / late-read)."
             );
-
-            savesLoaded = true;
-            FlushPendingSave();
         }
 
         initCallback?.Invoke(true);
         initCallback = null;
         initRoutine = null;
+    }
+
+    public void SubmitLeaderboardScore(string technoName, int score)
+    {
+        if (!initialized || string.IsNullOrEmpty(technoName))
+            return;
+
+        try
+        {
+            YG2.SetLeaderboard(technoName, score);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("SetLeaderboard failed name=" + technoName + ": " + e.Message);
+        }
     }
 
     public void NotifyGameReady()

@@ -1,0 +1,119 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c013ae5cff9f88a478b13a75afbfeed5, type: 3}
+  m_Name: ShopDatabase
+  m_EditorClassIdentifier: Assembly-CSharp::ShopDatabase
+  items:
+  - id: upg_cooldown
+    type: 0
+    titleKey: upg_cooldown_title
+    descriptionKey: upg_cooldown_desc
+    icon: {fileID: -5310158962148173231, guid: 1976e8f71a7fffd47a796e24ac6ede92, type: 3}
+    upgradeEffect: 0
+    upgradePrices: e8030000d0070000
+    cosmeticKind: 0
+    colors: []
+    prefabs: []
+    price: 0
+  - id: upg_starttime
+    type: 0
+    titleKey: upg_starttime_title
+    descriptionKey: upg_starttime_desc
+    icon: {fileID: -3045927572169818341, guid: 4e3f8612d4867c644aea4e82b090b5cd, type: 3}
+    upgradeEffect: 1
+    upgradePrices: e8030000d0070000
+    cosmeticKind: 0
+    colors: []
+    prefabs: []
+    price: 0
+  - id: upg_extratap
+    type: 0
+    titleKey: upg_extratap_title
+    descriptionKey: upg_extratap_desc
+    icon: {fileID: 5017876774997744555, guid: 27af717fdaf941e4ca221ddc23bb5a1c, type: 3}
+    upgradeEffect: 2
+    upgradePrices: e8030000d0070000
+    cosmeticKind: 0
+    colors: []
+    prefabs: []
+    price: 0
+  - id: upg_perfect
+    type: 0
+    titleKey: upg_perfect_title
+    descriptionKey: upg_perfect_desc
+    icon: {fileID: -3234181540510903341, guid: ecceac355586bb64791c3ff495e71dba, type: 3}
+    upgradeEffect: 3
+    upgradePrices: e8030000d0070000
+    cosmeticKind: 0
+    colors: []
+    prefabs: []
+    price: 0
+  - id: cos_neon
+    type: 1
+    titleKey: cos_neon_title
+    descriptionKey: cos_neon_desc
+    icon: {fileID: -3881306592651306283, guid: 4e4bd7444e1745a4bb57cdf6db654d3e, type: 3}
+    upgradeEffect: 0
+    upgradePrices: 
+    cosmeticKind: 0
+    colors:
+    - {r: 0.68235296, g: 0.9960785, b: 0, a: 1}
+    - {r: 0.9960785, g: 0, b: 0.6666667, a: 1}
+    - {r: 0.65882355, g: 0.027450982, b: 0.9686275, a: 1}
+    - {r: 0.007843138, g: 0.6627451, b: 0.98823535, a: 1}
+    prefabs: []
+    price: 5000
+  - id: cos_sunset
+    type: 1
+    titleKey: cos_sunset_title
+    descriptionKey: cos_sunset_desc
+    icon: {fileID: -1357249492648973344, guid: 2ffe8a46ea91e9a47b951f83268757d1, type: 3}
+    upgradeEffect: 0
+    upgradePrices: 
+    cosmeticKind: 0
+    colors:
+    - {r: 0, g: 0.8108971, b: 1, a: 1}
+    - {r: 0.68235296, g: 0.7019608, b: 1, a: 1}
+    - {r: 0.18431373, g: 0, b: 1, a: 1}
+    - {r: 0, g: 0.1882353, b: 0.41568628, a: 1}
+    prefabs: []
+    price: 5000
+  - id: cos_frost
+    type: 1
+    titleKey: cos_frost_title
+    descriptionKey: cos_frost_desc
+    icon: {fileID: -1357249492648973344, guid: 2ffe8a46ea91e9a47b951f83268757d1, type: 3}
+    upgradeEffect: 0
+    upgradePrices: 
+    cosmeticKind: 1
+    colors: []
+    prefabs:
+    - {fileID: 6071313714097550312, guid: d32b9cb81615c964296cf513d020077c, type: 3}
+    - {fileID: 6071313714097550312, guid: 29155b0a57219f44591f71bcd47f49ed, type: 3}
+    - {fileID: 6071313714097550312, guid: 720e0f63f1f5ce34cb6de29fa3b27a45, type: 3}
+    - {fileID: 6071313714097550312, guid: bd19d7503988e49468a6a2115cd01ccd, type: 3}
+    price: 5000
+  - id: cos_ember
+    type: 1
+    titleKey: cos_ember_title
+    descriptionKey: cos_ember_desc
+    icon: {fileID: -3881306592651306283, guid: 4e4bd7444e1745a4bb57cdf6db654d3e, type: 3}
+    upgradeEffect: 0
+    upgradePrices: 
+    cosmeticKind: 1
+    colors: []
+    prefabs:
+    - {fileID: 6071313714097550312, guid: 7487689a10de41741a53c0dd4b3f469a, type: 3}
+    - {fileID: 6071313714097550312, guid: 488b4311ade21f3458dc0f5fa63b5392, type: 3}
+    - {fileID: 6071313714097550312, guid: d29494fa21b0be64dbda3a27d619db12, type: 3}
+    - {fileID: 6071313714097550312, guid: bd19d7503988e49468a6a2115cd01ccd, type: 3}
+    price: 5000

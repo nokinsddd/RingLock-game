@@ -25,6 +25,32 @@ MonoBehaviour:
     postponeCallByFail: 0
     postponeCallTimer: 10
     labelAdvSimLabel: 0
+  Leaderboards:
+    enable: 1
+    saveScoreAnonymousPlayers: 1
+    listLBSim:
+    - technoName: endless_score
+      entries: 
+      isDefault: 0
+      isInvertSortOrder: 0
+      decimalOffset: 0
+      type: int
+      players: []
+      currentPlayer:
+        rank: 0
+        score: 0
+        extraData: 
+    - technoName: coins
+      entries: 
+      isDefault: 0
+      isInvertSortOrder: 0
+      decimalOffset: 0
+      type: int
+      players: []
+      currentPlayer:
+        rank: 0
+        score: 0
+        extraData: 
   RewardedAdv:
     skipInterAdvAfterReward: 0
     labelAdvSimLabel: 0
