@@ -1,0 +1,3 @@
+﻿Build path: Z:/unityProjects/pick ring/WebBuild
+Build number: 21
+PluginYG version: 2.0092
