@@ -39,6 +39,14 @@ public class EndlessGameManager : MonoBehaviour
     [SerializeField] private TMP_Text comboText;
     [SerializeField] private TMP_Text waveText;
 
+    [Header("HUD Optimization")]
+    [SerializeField] private float hudUpdateInterval = 0.1f;
+    private float hudTimer;
+    private int lastScore = int.MinValue;
+    private int lastTimeSeconds = int.MinValue;
+    private int lastWave = int.MinValue;
+    private int lastComboTenth = int.MinValue;
+
     [Header("Result Panel (game over)")]
     [SerializeField] private GameObject resultPanel;
     [SerializeField] private TMP_Text resultTitleText;
@@ -330,7 +338,13 @@ public class EndlessGameManager : MonoBehaviour
         UpdateBonusSpawner(dt);
         UpdateWave();
         UpdateDynamicZones(dt);
-        UpdateHUD();
+
+        hudTimer -= dt;
+        if (hudTimer <= 0f)
+        {
+            hudTimer = Mathf.Max(0.02f, hudUpdateInterval);
+            UpdateHUD();
+        }
     }
 
     // ============================================================
@@ -356,6 +370,11 @@ public class EndlessGameManager : MonoBehaviour
         elapsed = 0f;
         timeLeft = startTime + GetStartTimeBonus();
         bonusTimer = 0f;
+        hudTimer = 0f;
+        lastScore = int.MinValue;
+        lastTimeSeconds = int.MinValue;
+        lastWave = int.MinValue;
+        lastComboTenth = int.MinValue;
 
         ringRadius = ResolveRingRadius();
         levelMoveDirection = UnityEngine.Random.value < 0.5f ? -1 : 1;
@@ -1453,28 +1472,56 @@ public class EndlessGameManager : MonoBehaviour
 
     private void UpdateHUD()
     {
-        if (scoreText != null)
+        if (scoreText != null && score != lastScore)
+        {
             scoreText.text = LocalizationService.Format("endless_score", score);
+            lastScore = score;
+        }
 
         if (timerText != null)
-            timerText.text = LocalizationService.Format("endless_time", Mathf.CeilToInt(timeLeft));
+        {
+            int seconds = Mathf.CeilToInt(timeLeft);
+            if (seconds != lastTimeSeconds)
+            {
+                timerText.text = LocalizationService.Format("endless_time", seconds);
+                lastTimeSeconds = seconds;
+            }
+        }
 
         if (comboText != null)
         {
             if (streak > 1)
             {
-                float m = Mathf.Min(comboMaxMultiplier, 1f + comboStep * (streak - 1));
-                comboText.gameObject.SetActive(true);
-                comboText.text = "x" + m.ToString("0.0");
+                float multiplier = Mathf.Min(comboMaxMultiplier, 1f + comboStep * (streak - 1));
+                int tenth = Mathf.RoundToInt(multiplier * 10f);
+
+                if (!comboText.gameObject.activeSelf)
+                {
+                    comboText.gameObject.SetActive(true);
+                }
+
+                if (tenth != lastComboTenth)
+                {
+                    comboText.text = "x" + (tenth / 10f).ToString("0.0");
+                    lastComboTenth = tenth;
+                }
             }
             else
             {
-                comboText.gameObject.SetActive(false);
+                if (comboText.gameObject.activeSelf)
+                {
+                    comboText.gameObject.SetActive(false);
+                }
+
+                lastComboTenth = int.MinValue;
             }
         }
 
-        if (waveText != null)
+        if (waveText != null && wave != lastWave)
+        {
             waveText.text = LocalizationService.Format("endless_wave", wave);
+            lastWave = wave;
+        }
     }
 
     private void BindJuiceActions()

@@ -1,7 +1,6 @@
 using UnityEngine;
 using TMPro;
 
-[RequireComponent(typeof(TMP_Text))] // если у тебя есть объекты с Legacy Text — см. примечание ниже
 public class LocalizedText : MonoBehaviour
 {
     [Tooltip("Ключ локализации, напр. menu_title. Пусто = компонент ничего не делает.")]

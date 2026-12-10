@@ -91,11 +91,6 @@ public class MusicManager : MonoBehaviour
 
         AudioListener.volume = 1f;
 
-        Debug.Log(
-            "MusicManager created: " + gameObject.name +
-            " | " + DebugState()
-        );
-
         musicSource = GetComponent<AudioSource>();
         if (musicSource == null)
             musicSource = gameObject.AddComponent<AudioSource>();

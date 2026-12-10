@@ -140,13 +140,21 @@ public class GameManager : MonoBehaviour
     [SerializeField] private Text resultRewardText;
     [SerializeField] private TMPro.TMP_Text tapsText;
 
+    [Header("HUD Optimization")]
+    [SerializeField] private float hudUpdateInterval = 0.1f;
+    private float hudTimer;
+    private int lastTimerSeconds = int.MinValue;
+    private int lastSuccess = int.MinValue;
+    private int lastTarget = int.MinValue;
+    private int lastLevel = int.MinValue;
+    private int lastCoins = int.MinValue;
+    private int lastTaps = int.MinValue;
+
     [Header("Level")]
     [SerializeField] private int targetSuccess = 10;
     [SerializeField] private float levelDuration = 30f;
 
     [Header("Balance")]
-    [SerializeField] private int baseCoins = 10;
-    [SerializeField] private int brokenPickPenalty = 3;
 
     [Header("Interstitial Ads")]
     [Tooltip("Минимальный интервал между interstitial, сек. Реклама показывается только после завершения попытки.")]
@@ -291,7 +299,12 @@ public class GameManager : MonoBehaviour
             Lose();
         }
 
-        UpdateHUD();
+        hudTimer -= Time.deltaTime;
+        if (hudTimer <= 0f)
+        {
+            hudTimer = Mathf.Max(0.02f, hudUpdateInterval);
+            UpdateHUD();
+        }
     }
 
     private void HandlePlatformInitialized(bool success)
@@ -336,6 +349,14 @@ public class GameManager : MonoBehaviour
         badSpawnScheduled = false;
 
         state = GameState.Playing;
+
+        hudTimer = 0f;
+        lastTimerSeconds = int.MinValue;
+        lastSuccess = int.MinValue;
+        lastTarget = int.MinValue;
+        lastLevel = int.MinValue;
+        lastCoins = int.MinValue;
+        lastTaps = int.MinValue;
 
         int maxLevel = GetEffectiveMaxLevel();
 
@@ -538,10 +559,6 @@ public class GameManager : MonoBehaviour
         HideInterstitialCountdown();
         UnlockResultInput();
 
-        if (success)
-            Debug.Log("GameManager: interstitial shown successfully.");
-        else
-            Debug.Log("GameManager: interstitial skipped or failed.");
     }
 
     private void SetInterstitialPreparingText()
@@ -1694,35 +1711,46 @@ public class GameManager : MonoBehaviour
     {
         if (timerText != null)
         {
-            timerText.text = Mathf.CeilToInt(timeLeft).ToString();
+            int seconds = Mathf.CeilToInt(timeLeft);
+            if (seconds != lastTimerSeconds)
+            {
+                timerText.text = seconds.ToString();
+                lastTimerSeconds = seconds;
+            }
         }
 
-        if (progressText != null)
+        if (progressText != null && (successCount != lastSuccess || targetSuccess != lastTarget))
         {
-            progressText.text = $"{successCount}/{targetSuccess}";
+            progressText.text = successCount + "/" + targetSuccess;
+            lastSuccess = successCount;
+            lastTarget = targetSuccess;
         }
 
-        if (LevelText != null)
+        if (LevelText != null && selectedLevel != lastLevel)
         {
             LevelText.text = LocalizationService.Format("selected_level", selectedLevel);
+            lastLevel = selectedLevel;
         }
 
-        if (coinsText != null && save != null)
+        if (coinsText != null && save != null && save.coins != lastCoins)
         {
             coinsText.text = save.coins.ToString();
+            lastCoins = save.coins;
         }
 
         if (tapsText != null)
         {
-            if (currentConfig != null && currentConfig.HasMechanic(LevelMechanic.LimitedTaps))
-            {
-                tapsText.gameObject.SetActive(true);
-                tapsText.text = LocalizationService.Format("taps_count", Mathf.Max(0, tapsLeft));
+            bool showTaps = currentConfig != null && currentConfig.HasMechanic(LevelMechanic.LimitedTaps);
 
-            }
-            else
+            if (tapsText.gameObject.activeSelf != showTaps)
             {
-                tapsText.gameObject.SetActive(false);
+                tapsText.gameObject.SetActive(showTaps);
+            }
+
+            if (showTaps && tapsLeft != lastTaps)
+            {
+                tapsText.text = LocalizationService.Format("taps_count", Mathf.Max(0, tapsLeft));
+                lastTaps = tapsLeft;
             }
         }
     }
