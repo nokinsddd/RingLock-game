@@ -50,8 +50,6 @@ public class Zone : MonoBehaviour
     private Color badColor = new Color(1f, 0.23f, 0.36f, 0.9f);
 
     [Header("Juice")]
-    [SerializeField] private float pulseDuration = 0.12f;
-    [SerializeField] private float pulseWidthMultiplier = 2.2f;
     [SerializeField] private Color pulseColor = Color.white;
 
     [Header("Perfect Zone")]
@@ -110,6 +108,15 @@ public class Zone : MonoBehaviour
     private bool colorsCached;
 
     private LineRenderer lineRenderer;
+    private SpriteRenderer cachedSpriteRenderer;
+    private bool spriteRendererResolved;
+    private bool lineRendererResolved;
+    private bool visualPropsInitialized;
+
+    private Gradient solidGradient;
+    private Color solidGradientColor;
+    private readonly GradientColorKey[] gradientColorKeys = new GradientColorKey[2];
+    private readonly GradientAlphaKey[] gradientAlphaKeys = new GradientAlphaKey[2];
 
     private Color appliedColor = Color.clear;
     private bool colorApplied;
@@ -190,12 +197,16 @@ public class Zone : MonoBehaviour
     {
         angle = NormalizeAngle(newAngle);
         ApplyAngle();
-        RefreshVisual();
     }
 
     public void SetArcWidth(float newArcWidth)
     {
-        arcWidth = Mathf.Clamp(newArcWidth, 0f, 360f);
+        float clampedWidth = Mathf.Clamp(newArcWidth, 0f, 360f);
+
+        if (Mathf.Abs(clampedWidth - arcWidth) < 0.01f)
+            return;
+
+        arcWidth = clampedWidth;
         RefreshVisual();
     }
 
@@ -414,16 +425,25 @@ public class Zone : MonoBehaviour
             return;
         }
 
-        SpriteRenderer spriteRenderer = visual.GetComponent<SpriteRenderer>();
-
-        if (spriteRenderer != null)
+        if (!spriteRendererResolved)
         {
-            spriteRenderer.enabled = false;
+            cachedSpriteRenderer = visual.GetComponent<SpriteRenderer>();
+            spriteRendererResolved = true;
         }
 
-        if (lineRenderer == null)
+        if (cachedSpriteRenderer != null)
         {
-            lineRenderer = visual.GetComponent<LineRenderer>();
+            cachedSpriteRenderer.enabled = false;
+        }
+
+        if (!lineRendererResolved)
+        {
+            if (lineRenderer == null)
+            {
+                lineRenderer = visual.GetComponent<LineRenderer>();
+            }
+
+            lineRendererResolved = true;
         }
 
         if (lineRenderer == null)
@@ -448,9 +468,19 @@ public class Zone : MonoBehaviour
         visual.localRotation = Quaternion.identity;
         visual.localScale = Vector3.one;
 
-        lineRenderer.useWorldSpace = false;
-        lineRenderer.loop = false;
-        lineRenderer.alignment = LineAlignment.View;
+        if (!visualPropsInitialized)
+        {
+            lineRenderer.useWorldSpace = false;
+            lineRenderer.loop = false;
+            lineRenderer.alignment = LineAlignment.View;
+            lineRenderer.numCapVertices = 0;
+            lineRenderer.numCornerVertices = 0;
+            lineRenderer.startWidth = thickness;
+            lineRenderer.endWidth = thickness;
+            lineRenderer.widthMultiplier = 1f;
+            lineRenderer.sortingOrder = sortingOrder;
+            visualPropsInitialized = true;
+        }
 
         if (zoneMaterial != null && lineRenderer.sharedMaterial != zoneMaterial)
         {
@@ -476,19 +506,6 @@ public class Zone : MonoBehaviour
             appliedColor = color;
             colorApplied = true;
         }
-
-        lineRenderer.useWorldSpace = false;
-        lineRenderer.loop = false;
-        lineRenderer.alignment = LineAlignment.View;
-
-        lineRenderer.numCapVertices = 0;
-        lineRenderer.numCornerVertices = 0;
-
-        lineRenderer.startWidth = thickness;
-        lineRenderer.endWidth = thickness;
-        lineRenderer.widthMultiplier = 1f;
-
-        lineRenderer.sortingOrder = sortingOrder;
 
         int segments = GetSegmentCount();
 
@@ -624,22 +641,23 @@ public class Zone : MonoBehaviour
 
     private void SetSolidGradient(Color color)
     {
-        Gradient gradient = new Gradient();
+        if (solidGradient == null)
+        {
+            solidGradient = new Gradient();
+        }
 
-        gradient.SetKeys(
-            new GradientColorKey[]
-            {
-                new GradientColorKey(color, 0f),
-                new GradientColorKey(color, 1f)
-            },
-            new GradientAlphaKey[]
-            {
-                new GradientAlphaKey(color.a, 0f),
-                new GradientAlphaKey(color.a, 1f)
-            }
-        );
+        if (solidGradientColor != color)
+        {
+            gradientColorKeys[0] = new GradientColorKey(color, 0f);
+            gradientColorKeys[1] = new GradientColorKey(color, 1f);
+            gradientAlphaKeys[0] = new GradientAlphaKey(color.a, 0f);
+            gradientAlphaKeys[1] = new GradientAlphaKey(color.a, 1f);
 
-        lineRenderer.colorGradient = gradient;
+            solidGradient.SetKeys(gradientColorKeys, gradientAlphaKeys);
+            solidGradientColor = color;
+        }
+
+        lineRenderer.colorGradient = solidGradient;
     }
 
     private void CacheVisualState()

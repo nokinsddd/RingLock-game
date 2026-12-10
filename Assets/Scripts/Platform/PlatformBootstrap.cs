@@ -47,13 +47,15 @@ public class PlatformBootstrap : MonoBehaviour
 
         Instance = this;
 
-        if (dontDestroyOnLoad)
+        if (dontDestroyOnLoad && transform.parent == null)
         {
             DontDestroyOnLoad(gameObject);
         }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         AudioFocusManager.ManualControlEnabled = !usePluginAutoPause;
+#else
+        _ = usePluginAutoPause;
 #endif
 
         if (blockWebGLContextMenu)
