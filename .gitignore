@@ -73,6 +73,12 @@ crashlytics-build.properties
 sysinfo.txt
 
 # =========================================================
+# Local AI/setup instructions (do not publish)
+# =========================================================
+/VSCODE_CHAT_OPTIMIZATION.md
+/SETUP.md
+
+# =========================================================
 # OS generated files
 # =========================================================
 .DS_Store
