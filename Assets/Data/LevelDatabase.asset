@@ -305,7 +305,7 @@ MonoBehaviour:
     displayName: BOSS 10
     chapter: 1
     nodeType: 1
-    mechanics: 523
+    mechanics: 11
     targetSuccess: 6
     duration: 43.795918
     pickSpeed: 80.02302
@@ -625,7 +625,7 @@ MonoBehaviour:
     displayName: BOSS 20
     chapter: 2
     nodeType: 1
-    mechanics: 527
+    mechanics: 15
     targetSuccess: 9
     duration: 41.34694
     pickSpeed: 104.02297
@@ -753,7 +753,7 @@ MonoBehaviour:
     displayName: Level 24
     chapter: 3
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 11
     duration: 34.367348
     pickSpeed: 113.220566
@@ -785,7 +785,7 @@ MonoBehaviour:
     displayName: Level 25
     chapter: 3
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 11
     duration: 34.122448
     pickSpeed: 115.49389
@@ -817,7 +817,7 @@ MonoBehaviour:
     displayName: Level 26
     chapter: 3
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 11
     duration: 33.877552
     pickSpeed: 117.75775
@@ -849,7 +849,7 @@ MonoBehaviour:
     displayName: Level 27
     chapter: 3
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 12
     duration: 33.632652
     pickSpeed: 120.01257
@@ -881,7 +881,7 @@ MonoBehaviour:
     displayName: Level 28
     chapter: 3
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 12
     duration: 33.387756
     pickSpeed: 122.25874
@@ -913,7 +913,7 @@ MonoBehaviour:
     displayName: Level 29
     chapter: 3
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 12
     duration: 33.142857
     pickSpeed: 124.496605
@@ -945,7 +945,7 @@ MonoBehaviour:
     displayName: BOSS 30
     chapter: 3
     nodeType: 1
-    mechanics: 671
+    mechanics: 143
     targetSuccess: 13
     duration: 38.89796
     pickSpeed: 126.72649
@@ -977,7 +977,7 @@ MonoBehaviour:
     displayName: Level 31
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 13
     duration: 32.65306
     pickSpeed: 128.9487
@@ -1009,7 +1009,7 @@ MonoBehaviour:
     displayName: Level 32
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 13
     duration: 32.408165
     pickSpeed: 131.1635
@@ -1041,7 +1041,7 @@ MonoBehaviour:
     displayName: Level 33
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 14
     duration: 32.163265
     pickSpeed: 133.37117
@@ -1073,7 +1073,7 @@ MonoBehaviour:
     displayName: Level 34
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 14
     duration: 31.918367
     pickSpeed: 135.57196
@@ -1105,7 +1105,7 @@ MonoBehaviour:
     displayName: Level 35
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 14
     duration: 31.67347
     pickSpeed: 137.76608
@@ -1137,7 +1137,7 @@ MonoBehaviour:
     displayName: Level 36
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 15
     duration: 31.428572
     pickSpeed: 139.95377
@@ -1169,7 +1169,7 @@ MonoBehaviour:
     displayName: Level 37
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 15
     duration: 31.183674
     pickSpeed: 142.13521
@@ -1201,7 +1201,7 @@ MonoBehaviour:
     displayName: Level 38
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 15
     duration: 30.938776
     pickSpeed: 144.31058
@@ -1233,7 +1233,7 @@ MonoBehaviour:
     displayName: Level 39
     chapter: 4
     nodeType: 0
-    mechanics: 159
+    mechanics: 143
     targetSuccess: 16
     duration: 30.693878
     pickSpeed: 146.48009
@@ -1265,7 +1265,7 @@ MonoBehaviour:
     displayName: BOSS 40
     chapter: 4
     nodeType: 1
-    mechanics: 927
+    mechanics: 399
     targetSuccess: 16
     duration: 36.448982
     pickSpeed: 148.6439
@@ -1297,7 +1297,7 @@ MonoBehaviour:
     displayName: Level 41
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 16
     duration: 30.20408
     pickSpeed: 150.80217
@@ -1329,7 +1329,7 @@ MonoBehaviour:
     displayName: Level 42
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 17
     duration: 29.959183
     pickSpeed: 152.95506
@@ -1361,7 +1361,7 @@ MonoBehaviour:
     displayName: Level 43
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 17
     duration: 29.714285
     pickSpeed: 155.10269
@@ -1393,7 +1393,7 @@ MonoBehaviour:
     displayName: Level 44
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 17
     duration: 29.469387
     pickSpeed: 157.24521
@@ -1425,7 +1425,7 @@ MonoBehaviour:
     displayName: Level 45
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 18
     duration: 29.22449
     pickSpeed: 159.38275
@@ -1457,7 +1457,7 @@ MonoBehaviour:
     displayName: Level 46
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 18
     duration: 28.979591
     pickSpeed: 161.51546
@@ -1489,7 +1489,7 @@ MonoBehaviour:
     displayName: Level 47
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 18
     duration: 28.734694
     pickSpeed: 163.64342
@@ -1521,7 +1521,7 @@ MonoBehaviour:
     displayName: Level 48
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 18
     duration: 28.489796
     pickSpeed: 165.76675
@@ -1553,7 +1553,7 @@ MonoBehaviour:
     displayName: Level 49
     chapter: 5
     nodeType: 0
-    mechanics: 415
+    mechanics: 399
     targetSuccess: 18
     duration: 28.244898
     pickSpeed: 167.88557
@@ -1585,7 +1585,7 @@ MonoBehaviour:
     displayName: BOSS 50
     chapter: 5
     nodeType: 1
-    mechanics: 927
+    mechanics: 399
     targetSuccess: 18
     duration: 34
     pickSpeed: 170

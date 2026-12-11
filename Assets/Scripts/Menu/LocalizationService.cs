@@ -5,6 +5,7 @@ public static class LocalizationService
 {
     public static readonly string[] SupportedLanguages = { "ru", "en" };
     public const string DefaultLanguage = "ru";
+    public const string FallbackLanguage = "en";
     private static string _currentLanguage = DefaultLanguage;
 
     public static string CurrentLanguage => _currentLanguage;
@@ -42,6 +43,13 @@ public static class LocalizationService
                 ["shop"] = "Магазин",
                 ["quit"] = "Выход",
                 ["back"] = "Назад",
+                ["language_label"] = "Язык",
+                ["platform_offline"] = "Платформа недоступна. Игра работает в локальном режиме.",
+                ["game_loading"] = "Игра ещё загружается.",
+                ["save_load_error"] = "Не удалось загрузить прогресс. Сохранение временно недоступно.",
+                ["tutorial_title"] = "Как играть",
+                ["tutorial_body"] = "Тап меняет направление отмычки.\nПопадай в зелёные зоны и не задевай красные.",
+                ["tutorial_ok"] = "Понятно",
 
                 ["music"] = "Музыка",
                 ["sfx"] = "Звуки",
@@ -86,6 +94,7 @@ public static class LocalizationService
                 ["endless_bonus_perfect"] = "+{0} сек!",
                 ["endless_coins_reward"] = "+{0} монет",
                 ["endless_new_record"] = "Новый рекорд!",
+                ["revive"] = "Второй шанс!",
 
                 ["shop_title"] = "Магазин",
                 ["tab_upgrades"] = "Улучшения",
@@ -158,6 +167,12 @@ public static class LocalizationService
                 ["shop"] = "Shop",
                 ["quit"] = "Quit",
                 ["back"] = "Back",
+                ["platform_offline"] = "Platform is unavailable. The game is running in local mode.",
+                ["game_loading"] = "The game is still loading.",
+                ["save_load_error"] = "Failed to load progress. Saving is temporarily unavailable.",
+                ["tutorial_title"] = "How to play",
+                ["tutorial_body"] = "Tap to reverse the pick.\nHit the green zones and avoid the red ones.",
+                ["tutorial_ok"] = "Got it",
                 ["language_label"] = "Язык",
 
                 ["music"] = "Music",
@@ -312,6 +327,24 @@ public static class LocalizationService
         return string.Format(Get(key), args);
     }
 
+    public static bool HasKey(string key, string languageCode)
+    {
+        string lang = NormalizeLanguage(languageCode);
+
+        return translations.TryGetValue(lang, out var dict) &&
+               dict.ContainsKey(key);
+    }
+
+    public static System.Collections.Generic.IEnumerable<string> GetKeys(string languageCode)
+    {
+        string lang = NormalizeLanguage(languageCode);
+
+        if (translations.TryGetValue(lang, out var dict))
+            return dict.Keys;
+
+        return Array.Empty<string>();
+    }
+
     public static string NormalizeLanguage(string code)
     {
         if (string.IsNullOrEmpty(code))
@@ -326,7 +359,7 @@ public static class LocalizationService
         if (code.StartsWith("ru")) return "ru";
         if (code.StartsWith("en")) return "en";
 
-        return DefaultLanguage;
+        return FallbackLanguage;
     }
 
     public static string GetNextLanguage(string code)

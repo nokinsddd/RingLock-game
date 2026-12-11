@@ -14,21 +14,17 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
     private const float AdCloseTimeoutSeconds = 60f;
 
     public bool IsInitialized => initialized;
-    public bool IsSavesReady => savesLoaded;
+    public bool IsSavesReady => initialized && YG2.cloudLoadResolved;
 
     private bool initialized;
-    private bool savesLoaded;
+    private bool sdkDataReceived;
     private bool gameReadySent;
     private bool subscribed;
-    private bool cloudActuallyRead;
 
     private Action<bool> initCallback;
     private Coroutine initRoutine;
 
-    private string pendingSaveJson;
-
     private Action<bool> rewardedCallback;
-    private bool rewardGranted;
     private bool rewardedFinished;
     private Coroutine rewardTimeoutRoutine;
 
@@ -71,20 +67,7 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
 
     private void OnGetSDKData()
     {
-        if (!cloudActuallyRead)
-        {
-            cloudActuallyRead = true;
-            SaveService.MarkCloudReadDone();
-        }
-
-        if (savesLoaded)
-        {
-            FlushPendingSave();
-            return;
-        }
-
-        savesLoaded = true;
-        FlushPendingSave();
+        sdkDataReceived = true;
     }
 
     public void Initialize(Action<bool> onComplete)
@@ -141,7 +124,7 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
     {
         float timer = 0f;
 
-        while (!savesLoaded && timer < SavesTimeoutSeconds)
+        while (!sdkDataReceived && timer < SavesTimeoutSeconds)
         {
             timer += Time.unscaledDeltaTime;
             yield return null;
@@ -149,12 +132,11 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
 
         initialized = true;
 
-        if (!savesLoaded)
+        if (!sdkDataReceived)
         {
             Debug.LogWarning(
                 $"[{Time.realtimeSinceStartup:F2}] YandexGamesPlatformService: onGetSDKData не пришёл за {SavesTimeoutSeconds} сек. " +
-                "Работаем локально. Как только облако дочитается — SaveService догонит его сам " +
-                "(см. MarkCloudReadDone / late-read)."
+                "Инициализация завершена, но сохранения будут доступны только после ответа PYG Storage."
             );
         }
 
@@ -190,6 +172,22 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
         Debug.Log($"[{Time.realtimeSinceStartup:F2}] YandexGamesPlatformService: Game Ready sent.");
     }
 
+    public void GameplayStart()
+    {
+        if (!initialized)
+            return;
+
+        YG2.GameplayStart();
+    }
+
+    public void GameplayStop()
+    {
+        if (!initialized)
+            return;
+
+        YG2.GameplayStop();
+    }
+
     public string GetPlayerLanguage()
     {
         string language = null;
@@ -214,60 +212,76 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
         return language;
     }
 
-    public void SaveProgress(string key, string value)
+    public void SaveProgress(string key, string value, Action<bool> completed)
     {
         if (key != SaveKeys.RingLockSaveV1)
         {
             Debug.LogWarning($"YandexGamesPlatformService: unknown save key '{key}'.");
+            completed?.Invoke(false);
             return;
         }
 
-        if (!savesLoaded)
+        if (!initialized)
         {
-            pendingSaveJson = value;
-            Debug.LogWarning("YandexGamesPlatformService: save queued until SDK data loaded.");
+            Debug.LogWarning("YandexGamesPlatformService: save requested before initialization.");
+            completed?.Invoke(false);
             return;
         }
 
-        WriteSaveToPlugin(value);
+        if (!IsSavesReady)
+        {
+            Debug.LogWarning("YandexGamesPlatformService: save blocked until cloud saves are loaded.");
+            completed?.Invoke(false);
+            return;
+        }
+
+        if (YG2.cloudLoadFailed)
+        {
+            Debug.LogWarning("YandexGamesPlatformService: save blocked because cloud load failed.");
+            completed?.Invoke(false);
+            return;
+        }
+
+        WriteSaveToPlugin(value, completed);
     }
 
-    private void WriteSaveToPlugin(string json)
+    private void WriteSaveToPlugin(string json, Action<bool> completed)
     {
         if (YG2.saves == null)
         {
             Debug.LogWarning("YandexGamesPlatformService: YG2.saves == null. Save skipped.");
+            completed?.Invoke(false);
             return;
         }
 
-        YG2.saves.ringLockSaveJson = json;
-        YG2.SaveProgress();
+        YG2.saves.ringLockSaveJson = json ?? string.Empty;
+        YG2.SaveProgress(success =>
+        {
+            if (!success)
+                Debug.LogWarning("YandexGamesPlatformService: cloud save was not confirmed.");
 
-        Debug.Log("YandexGamesPlatformService: save written to YG2.saves.");
+            completed?.Invoke(success);
+        });
     }
 
-    private void FlushPendingSave()
-    {
-        if (string.IsNullOrEmpty(pendingSaveJson))
-            return;
-
-        WriteSaveToPlugin(pendingSaveJson);
-        pendingSaveJson = null;
-    }
-
-    public string LoadProgress(string key)
+    public SaveLoadResult LoadProgress(string key)
     {
         if (key != SaveKeys.RingLockSaveV1)
-        {
-            return string.Empty;
-        }
+            return SaveLoadResult.Error("unknown save key");
 
-        if (!savesLoaded || YG2.saves == null)
-        {
-            return string.Empty;
-        }
+        if (!initialized || !IsSavesReady)
+            return SaveLoadResult.NotReady();
 
-        return YG2.saves.ringLockSaveJson;
+        if (YG2.saves == null)
+            return SaveLoadResult.Error("YG2.saves is null");
+
+        if (YG2.cloudLoadFailed)
+            return SaveLoadResult.Error("cloud save load failed");
+
+        string json = YG2.saves.ringLockSaveJson;
+        return string.IsNullOrEmpty(json)
+            ? SaveLoadResult.Empty()
+            : SaveLoadResult.Success(json);
     }
 
     public void ShowRewardedAd(Action<bool> onRewardReceived)
@@ -287,7 +301,6 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
         }
 
         rewardedCallback = onRewardReceived;
-        rewardGranted = false;
         rewardedFinished = false;
 
         if (rewardTimeoutRoutine != null)
@@ -302,7 +315,6 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
 
     private void OnRewardedCallback()
     {
-        rewardGranted = true;
         CompleteRewarded(true);
     }
 
@@ -442,7 +454,7 @@ public class YandexGamesPlatformService : MonoBehaviour, IPlatformService
             case SystemLanguage.English:
                 return "en";
             default:
-                return "ru";
+                return "en";
         }
     }
 }

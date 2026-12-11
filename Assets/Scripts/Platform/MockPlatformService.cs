@@ -5,10 +5,9 @@ public class MockPlatformService : IPlatformService
 {
     public bool IsInitialized { get; private set; }
     public bool IsSavesReady => true;
+
     public void SubmitLeaderboardScore(string technoName, int score)
-    => Debug.Log("[MockLeaderboard] SetLeaderboard name=" + technoName + " score=" + score);
-    //public void ShowLeaderboard(string id)
-    //=> Debug.Log("[MockLeaderboard] Show id=" + id + " (оверлей только в WebGL)");
+        => Debug.Log("[MockLeaderboard] SetLeaderboard name=" + technoName + " score=" + score);
 
     public void Initialize(Action<bool> onComplete)
     {
@@ -20,6 +19,16 @@ public class MockPlatformService : IPlatformService
     public void NotifyGameReady()
     {
         Debug.Log("[MockPlatform] Game Ready");
+    }
+
+    public void GameplayStart()
+    {
+        Debug.Log("[MockPlatform] Gameplay Start");
+    }
+
+    public void GameplayStop()
+    {
+        Debug.Log("[MockPlatform] Gameplay Stop");
     }
 
     public void ShowRewardedAd(Action<bool> onRewardReceived)
@@ -36,23 +45,26 @@ public class MockPlatformService : IPlatformService
 
     public string GetPlayerLanguage()
     {
-        // Позже заменим на реальный язык из SDK Яндекс Игр.
         return "ru";
     }
 
-    public void SaveProgress(string key, string value)
+    public void SaveProgress(string key, string value, Action<bool> completed)
     {
-        PlayerPrefs.SetString(key, value);
+        PlayerPrefs.SetString(key, value ?? string.Empty);
         PlayerPrefs.Save();
+        completed?.Invoke(true);
     }
 
-    public string LoadProgress(string key)
+    public SaveLoadResult LoadProgress(string key)
     {
-        return PlayerPrefs.GetString(key, string.Empty);
+        if (!PlayerPrefs.HasKey(key))
+            return SaveLoadResult.Empty();
+
+        return SaveLoadResult.Success(PlayerPrefs.GetString(key, string.Empty));
     }
+
     public bool CanShowInterstitial()
     {
         return true;
     }
-    
 }

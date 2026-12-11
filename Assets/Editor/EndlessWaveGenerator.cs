@@ -113,7 +113,6 @@ public class EndlessWaveGenerator : EditorWindow
         m |= LevelMechanic.ShrinkingSuccess;
         if (i >= 2) m |= LevelMechanic.MovingZones;
         if (i >= 3) m |= LevelMechanic.GrowingBad;
-        if (i >= 4) m |= LevelMechanic.FakeZones;
         if (i >= 5) m |= LevelMechanic.BlinkingZones; // невидимость success
 
         // Отмычка: волна1 ~78 (быстрее кампейн-1), волна10 ~135.

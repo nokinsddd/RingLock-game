@@ -31,11 +31,23 @@ public class PlatformBootstrap : MonoBehaviour
     private bool initializing;
     private bool initialized;
     private bool gameReadyNotified;
+    private bool savesReadyNotified;
 
     private readonly List<Action<bool>> initializationCallbacks = new List<Action<bool>>();
 
     public event Action<bool> OnInitialized;
     public event Action OnGameReadyNotified;
+    public event Action OnSavesReady;
+
+    public static void GameplayStart()
+    {
+        Platform?.GameplayStart();
+    }
+
+    public static void GameplayStop()
+    {
+        Platform?.GameplayStop();
+    }
 
     private void Awake()
     {
@@ -67,6 +79,15 @@ public class PlatformBootstrap : MonoBehaviour
         {
             Initialize();
         }
+    }
+
+    private void Update()
+    {
+        if (savesReadyNotified || platform == null || !platform.IsSavesReady)
+            return;
+
+        savesReadyNotified = true;
+        OnSavesReady?.Invoke();
     }
 
     public void Initialize(Action<bool> onComplete = null)
@@ -171,7 +192,7 @@ public class PlatformBootstrap : MonoBehaviour
 
     private IPlatformService CreatePlatformService()
     {
-#if UNITY_EDITOR
+#if UNITY_EDITOR || !UNITY_WEBGL
         return new MockPlatformService();
 #else
         var serviceGo = new GameObject(nameof(YandexGamesPlatformService));

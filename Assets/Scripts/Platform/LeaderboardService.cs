@@ -1,19 +1,21 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 public class LeaderboardService : MonoBehaviour
 {
     public static LeaderboardService Instance { get; private set; }
 
-    [Header("Leaderboard ID (only endless score)")]
-    [Tooltip("Техническое название таблицы в консоли Яндекс Игр. Только [a-zA-Z0-9].")]
-    [SerializeField] private string endlessScoreId = "endlessscore";
+    [Header("Leaderboard IDs")]
+    [Tooltip("Техническое название таблицы в Консоли Яндекс Игр. Должно совпадать символ в символ.")]
+    [SerializeField] private string endlessScoreId = "endless_score";
+
+    [Tooltip("Техническое название таблицы монет в Консоли Яндекс Игр.")]
+    [SerializeField] private string coinsScoreId = "coins";
 
     [Header("Timing")]
-    [Tooltip("Минимальный интервал между запросами к лидербордам, сек.")]
-    [SerializeField] private float minSendInterval = 1f;
+    [Tooltip("Минимальный интервал между запросами к лидербордам, сек. Яндекс допускает не чаще 1 запроса в секунду.")]
+    [SerializeField] private float minSendInterval = 1.1f;
 
     // Очередь: id -> последнее значение.
     private readonly Dictionary<string, int> pending = new Dictionary<string, int>();
@@ -42,14 +44,18 @@ public class LeaderboardService : MonoBehaviour
 
         DontDestroyOnLoad(gameObject);
 
-        NormalizeId();
+        NormalizeIds();
 
         if (minSendInterval <= 0f)
-            minSendInterval = 1f;
+            minSendInterval = 1.1f;
+
+        SaveService.OnCoinsRecordBroken += HandleCoinsRecordBroken;
     }
 
     private void OnDestroy()
     {
+        SaveService.OnCoinsRecordBroken -= HandleCoinsRecordBroken;
+
         if (Instance == this)
             Instance = null;
     }
@@ -66,42 +72,25 @@ public class LeaderboardService : MonoBehaviour
         PlatformBootstrap.IsPlatformReady &&
         PlatformBootstrap.Platform != null;
 
-    private void NormalizeId()
+    private void NormalizeIds()
     {
-        endlessScoreId = SanitizeId(endlessScoreId, "endlessscore");
+        endlessScoreId = NormalizeId(endlessScoreId, "endless_score");
+        coinsScoreId = NormalizeId(coinsScoreId, "coins");
     }
 
-    private string SanitizeId(string id, string fallback)
+    private string NormalizeId(string id, string fallback)
     {
         if (string.IsNullOrWhiteSpace(id))
-            return fallback;
-
-        var sb = new StringBuilder(id.Length);
-
-        for (int i = 0; i < id.Length; i++)
         {
-            char c = id[i];
-
-            if ((c >= 'a' && c <= 'z') ||
-                (c >= 'A' && c <= 'Z') ||
-                (c >= '0' && c <= '9'))
-            {
-                sb.Append(c);
-            }
+            Debug.LogWarning("LeaderboardService: пустой ID лидерборда. Использую '" + fallback + "'.");
+            return fallback;
         }
 
-        string result = sb.ToString();
-
-        if (string.IsNullOrEmpty(result))
-            result = fallback;
+        string result = id.Trim();
 
         if (result != id)
         {
-            Debug.LogWarning(
-                "LeaderboardService: ID '" + id +
-                "' содержит недопустимые символы. Использую '" + result +
-                "'. Маска Яндекс: [a-zA-Z0-9]"
-            );
+            Debug.LogWarning("LeaderboardService: ID лидерборда обрезан: '" + id + "' -> '" + result + "'.");
         }
 
         return result;
@@ -155,9 +144,19 @@ public class LeaderboardService : MonoBehaviour
         sending = false;
     }
 
+    private void HandleCoinsRecordBroken(int coins)
+    {
+        SubmitCoinsScore(coins);
+    }
+
     public void SubmitEndlessScore(int score)
     {
         Enqueue(endlessScoreId, score);
+    }
+
+    public void SubmitCoinsScore(int coins)
+    {
+        Enqueue(coinsScoreId, coins);
     }
 
     public void ShowEndlessScore()

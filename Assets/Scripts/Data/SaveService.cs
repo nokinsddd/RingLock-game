@@ -3,120 +3,111 @@ using UnityEngine;
 
 public static class SaveService
 {
+    private const int CurrentSaveVersion = 1;
+
     public static SaveData Data { get; private set; } = new SaveData();
 
     public static bool IsLoaded { get; private set; }
 
-    private static bool cloudReadDone;
+    /// <summary>
+    /// True when the last load ended with an error (corrupted data or cloud read failure).
+    /// In this state the game remains playable, but writing is blocked to avoid overwriting
+    /// a potentially recoverable cloud save.
+    /// </summary>
+    public static bool LoadFailed { get; private set; }
 
-    private static bool loadedFromRealSource;
-
-    private static bool modifiedSinceLoad;
-    public static event System.Action<int> OnCoinsRecordBroken;
-
+    public static event Action<int> OnCoinsRecordBroken;
     public static event Action<SaveData> OnLoaded;
 
-    public static void LoadFromPlatform()
+    public static bool LoadFromPlatform()
     {
         if (IsLoaded)
-            return;
+            return true;
 
-        string json = null;
+        IPlatformService platform = PlatformBootstrap.Platform;
 
-        if (PlatformBootstrap.Platform != null)
+        if (platform == null)
         {
-            json = PlatformBootstrap.Platform.LoadProgress(SaveKeys.RingLockSaveV1);
+#if UNITY_EDITOR
+            return LoadLocalEditor();
+#else
+            Debug.LogWarning("SaveService: platform is not available, save cannot be loaded.");
+            return false;
+#endif
         }
 
-        if (string.IsNullOrEmpty(json))
+        SaveLoadResult result;
+
+        try
         {
-            json = PlayerPrefs.GetString(SaveKeys.RingLockSaveV1, string.Empty);
+            result = platform.LoadProgress(SaveKeys.RingLockSaveV1);
+        }
+        catch (Exception e)
+        {
+            LoadFailed = true;
+            Debug.LogWarning("SaveService: platform load threw: " + e.Message);
+            return false;
         }
 
-        if (string.IsNullOrEmpty(json))
+        switch (result.Status)
         {
-            Data = new SaveData();
-            loadedFromRealSource = false;
-        }
-        else
-        {
-            try
-            {
-                Data = JsonUtility.FromJson<SaveData>(json);
-                loadedFromRealSource = true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("SaveService: save corrupted: " + e.Message);
+            case SaveLoadStatus.Success:
+                return ApplyLoadedJson(result.Json, true);
+
+            case SaveLoadStatus.Empty:
                 Data = new SaveData();
-                loadedFromRealSource = false;
-            }
-        }
+                LoadFailed = false;
+                IsLoaded = true;
+                NormalizeSave();
+                OnLoaded?.Invoke(Data);
+                return true;
 
-        NormalizeSave();
+            case SaveLoadStatus.Error:
+                LoadFailed = true;
+                Debug.LogWarning("SaveService: save load error: " + result.ErrorMessage);
+                return false;
 
-        modifiedSinceLoad = false;
-        IsLoaded = true;
-        OnLoaded?.Invoke(Data);
-
-        if (cloudReadDone && loadedFromRealSource)
-        {
-            PushToCloud();
+            default:
+                return false;
         }
     }
 
-    public static void MarkCloudReadDone()
+    /// <summary>
+    /// Creates an in-memory save when loading failed. The game stays playable, but Save()
+    /// remains blocked until a successful load is available.
+    /// </summary>
+    public static bool CreateFallbackSave()
     {
-        if (cloudReadDone)
-            return;
+        if (IsLoaded)
+            return true;
 
-        cloudReadDone = true;
-
-        if (!IsLoaded)
-            return;
-
-        if (!loadedFromRealSource && !modifiedSinceLoad)
-        {
-            string cloudJson = PlatformBootstrap.Platform != null
-                ? PlatformBootstrap.Platform.LoadProgress(SaveKeys.RingLockSaveV1)
-                : null;
-
-            if (!string.IsNullOrEmpty(cloudJson))
-            {
-                try
-                {
-                    Data = JsonUtility.FromJson<SaveData>(cloudJson);
-                    NormalizeSave();
-                    loadedFromRealSource = true;
-                    OnLoaded?.Invoke(Data);
-                    Debug.Log("SaveService: late cloud read applied over placeholder.");
-                    return;
-                }
-                catch (Exception e)
-                {
-                    Debug.LogWarning("SaveService: late cloud read corrupted: " + e.Message);
-                }
-            }
-        }
-
-        if (loadedFromRealSource || !modifiedSinceLoad)
-        {
-            PushToCloud();
-        }
-        else
-        {
-            Debug.LogWarning(
-                "SaveService: cloud arrived late while playing a placeholder save. " +
-                "Kept local changes, skipped cloud push to avoid overwrite."
-            );
-        }
+        Data = new SaveData();
+        LoadFailed = true;
+        IsLoaded = true;
+        NormalizeSave();
+        OnLoaded?.Invoke(Data);
+        Debug.LogWarning("SaveService: using in-memory fallback save; writing is blocked.");
+        return true;
     }
 
     public static void Save()
     {
+        Save(null);
+    }
+
+    public static void Save(Action<bool> completed)
+    {
         if (!IsLoaded)
         {
             Debug.LogWarning("SaveService: save requested before load completed. Skipping.");
+            completed?.Invoke(false);
+            return;
+        }
+
+        if (LoadFailed)
+        {
+            Debug.LogWarning("SaveService: save blocked because the previous load failed.");
+            completed?.Invoke(false);
             return;
         }
 
@@ -124,32 +115,43 @@ public static class SaveService
 
         Data.updatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-        if (Data != null && Data.coins > Data.bestCoinsEver)
+        if (Data.coins > Data.bestCoinsEver)
         {
             Data.bestCoinsEver = Data.coins;
             OnCoinsRecordBroken?.Invoke((int)Data.bestCoinsEver);
         }
 
         string json = JsonUtility.ToJson(Data);
+        IPlatformService platform = PlatformBootstrap.Platform;
 
-        PlayerPrefs.SetString(SaveKeys.RingLockSaveV1, json);
-        PlayerPrefs.Save();
-
-        modifiedSinceLoad = true;
-
-        if (cloudReadDone)
+        if (platform == null)
         {
-            PushToCloud();
-        }
-    }
-
-    private static void PushToCloud()
-    {
-        if (PlatformBootstrap.Platform == null)
+#if UNITY_EDITOR
+            PlayerPrefs.SetString(SaveKeys.RingLockSaveV1, json);
+            PlayerPrefs.Save();
+            completed?.Invoke(true);
+#else
+            Debug.LogWarning("SaveService: platform is not available, save skipped.");
+            completed?.Invoke(false);
+#endif
             return;
+        }
 
-        string json = JsonUtility.ToJson(Data);
-        PlatformBootstrap.Platform.SaveProgress(SaveKeys.RingLockSaveV1, json);
+        try
+        {
+            platform.SaveProgress(SaveKeys.RingLockSaveV1, json, success =>
+            {
+                if (!success)
+                    Debug.LogWarning("SaveService: platform did not confirm the save.");
+
+                completed?.Invoke(success);
+            });
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("SaveService: platform save threw: " + e.Message);
+            completed?.Invoke(false);
+        }
     }
 
     public static int GetStars(int level)
@@ -183,6 +185,74 @@ public static class SaveService
         return GetStars(level) > 0;
     }
 
+    private static bool ApplyLoadedJson(string json, bool fromPlatform)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            Data = new SaveData();
+            LoadFailed = false;
+            IsLoaded = true;
+            NormalizeSave();
+            OnLoaded?.Invoke(Data);
+            return true;
+        }
+
+        try
+        {
+            SaveData loaded = JsonUtility.FromJson<SaveData>(json);
+
+            if (loaded == null)
+                throw new InvalidOperationException("empty save object");
+
+            Data = loaded;
+            LoadFailed = false;
+            MigrateSave();
+            NormalizeSave();
+            IsLoaded = true;
+            OnLoaded?.Invoke(Data);
+
+            Debug.Log("SaveService: save loaded from " + (fromPlatform ? "platform" : "local storage") + ".");
+            return true;
+        }
+        catch (Exception e)
+        {
+            LoadFailed = true;
+            Debug.LogWarning("SaveService: save corrupted: " + e.Message);
+            return false;
+        }
+    }
+
+#if UNITY_EDITOR
+    private static bool LoadLocalEditor()
+    {
+        if (!PlayerPrefs.HasKey(SaveKeys.RingLockSaveV1))
+        {
+            Data = new SaveData();
+            LoadFailed = false;
+            IsLoaded = true;
+            NormalizeSave();
+            OnLoaded?.Invoke(Data);
+            return true;
+        }
+
+        return ApplyLoadedJson(PlayerPrefs.GetString(SaveKeys.RingLockSaveV1, string.Empty), false);
+    }
+#endif
+
+    private static void MigrateSave()
+    {
+        if (Data == null)
+            return;
+
+        // Placeholder for future save schema migrations.
+        // Keep this method even when there are no migrations yet: it is the single place
+        // where old versions should be upgraded.
+        if (Data.version < 1)
+            Data.version = 1;
+
+        Data.version = Mathf.Max(Data.version, CurrentSaveVersion);
+    }
+
     private static void NormalizeSave()
     {
         if (Data == null)
@@ -190,7 +260,8 @@ public static class SaveService
             Data = new SaveData();
         }
 
-        Data.version = Mathf.Max(1, Data.version);
+        MigrateSave();
+
         Data.coins = Mathf.Max(0, Data.coins);
 
         Data.currentLevel = Mathf.Max(1, Data.currentLevel);

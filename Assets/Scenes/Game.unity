@@ -3384,10 +3384,10 @@ MonoBehaviour:
   levelDuration: 30
   baseCoins: 10
   brokenPickPenalty: 3
-  interstitialMinInterval: 40
+  interstitialMinInterval: 65
   interstitialCountdownPanel: {fileID: 813744828}
   interstitialCountdownText: {fileID: 363251118}
-  interstitialCountdownSeconds: 3
+  interstitialCountdownSeconds: 2
   interstitialDelayAfterResult: 0
   resultCanvasGroup: {fileID: 0}
   maxLevelFallback: 50

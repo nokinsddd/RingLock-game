@@ -42,7 +42,7 @@ public class MenuManager : MonoBehaviour
     [SerializeField] private CanvasGroup toastCanvasGroup;
 
     private const int ShopUnlockAfterLevel = 5;
-    private const int EndlessUnlockAfterLevel = 30;
+    private const int EndlessUnlockAfterLevel = 10;
 
     [Header("Toast Timing")]
     [SerializeField] private float toastFadeInDuration = 0.2f;
@@ -55,6 +55,10 @@ public class MenuManager : MonoBehaviour
     [SerializeField] private LevelSelectManager levelSelect;
 
     private SaveData save;
+    private bool menuPrepared;
+    private bool waitingForSaves;
+    private Coroutine saveWaitTimeoutRoutine;
+    private const float SaveWaitTimeoutSeconds = 10f;
 
     public void OnShowEndlessLeaderboardClicked() => LeaderboardService.Instance?.ShowEndlessScore();
 
@@ -73,7 +77,7 @@ public class MenuManager : MonoBehaviour
         // Если сохранения уже загружены, например вернулись из Game.
         if (SaveService.IsLoaded)
         {
-            PrepareMenuAndShow();
+            FinishMenuPreparation(true);
             return;
         }
 
@@ -107,34 +111,142 @@ public class MenuManager : MonoBehaviour
         if (PlatformBootstrap.Instance != null)
         {
             PlatformBootstrap.Instance.OnInitialized -= HandlePlatformInitialized;
+            PlatformBootstrap.Instance.OnSavesReady -= HandleSavesReady;
         }
         LocalizationService.OnLanguageChanged -= HandleLanguageChangedForLegacy;
     }
 
     private void HandlePlatformInitialized(bool success)
     {
-        SaveService.LoadFromPlatform();
+        if (PlatformBootstrap.Instance != null)
+            PlatformBootstrap.Instance.OnInitialized -= HandlePlatformInitialized;
 
-        PrepareMenuAndShow();
-
-        if (!success)
+        if (SaveService.IsLoaded)
         {
-            ShowToast("Платформа недоступна. Игра работает в локальном режиме.");
-            Debug.LogWarning("Platform initialization failed or timed out. Using local mode.");
+            FinishMenuPreparation(success);
             return;
         }
 
-        PlatformBootstrap.Instance.NotifyGameReady();
+        if (SaveService.LoadFromPlatform())
+        {
+            FinishMenuPreparation(success);
+            return;
+        }
+
+        if (PlatformBootstrap.Instance != null && PlatformBootstrap.IsSavesReady)
+        {
+            // The platform finished loading, but the save is unreadable.
+            // Keep the game playable without overwriting the cloud data.
+            ShowToast(LocalizationService.Get("save_load_error"));
+            SaveService.CreateFallbackSave();
+            FinishMenuPreparation(success);
+            return;
+        }
+
+        if (!success && (PlatformBootstrap.Instance == null || !PlatformBootstrap.IsPlatformReady))
+        {
+            SaveService.CreateFallbackSave();
+            FinishMenuPreparation(false);
+            return;
+        }
+
+        if (!waitingForSaves && PlatformBootstrap.Instance != null)
+        {
+            waitingForSaves = true;
+            PlatformBootstrap.Instance.OnSavesReady += HandleSavesReady;
+        }
+
+        BeginSaveWaitTimeout();
+        ShowLoading();
+    }
+
+    private void HandleSavesReady()
+    {
+        StopSaveWaitTimeout();
+
+        if (PlatformBootstrap.Instance != null)
+            PlatformBootstrap.Instance.OnSavesReady -= HandleSavesReady;
+
+        waitingForSaves = false;
+
+        if (SaveService.LoadFromPlatform())
+        {
+            FinishMenuPreparation(true);
+            return;
+        }
+
+        ShowToast(LocalizationService.Get("save_load_error"));
+        SaveService.CreateFallbackSave();
+        FinishMenuPreparation(true);
+    }
+
+    private void BeginSaveWaitTimeout()
+    {
+        if (saveWaitTimeoutRoutine == null)
+            saveWaitTimeoutRoutine = StartCoroutine(SaveWaitTimeoutRoutine());
+    }
+
+    private void StopSaveWaitTimeout()
+    {
+        if (saveWaitTimeoutRoutine != null)
+        {
+            StopCoroutine(saveWaitTimeoutRoutine);
+            saveWaitTimeoutRoutine = null;
+        }
+    }
+
+    private IEnumerator SaveWaitTimeoutRoutine()
+    {
+        yield return new WaitForSecondsRealtime(SaveWaitTimeoutSeconds);
+
+        saveWaitTimeoutRoutine = null;
+
+        if (menuPrepared || SaveService.IsLoaded)
+            yield break;
+
+        Debug.LogWarning("MenuManager: save did not load in time. Starting with in-memory save; writing is blocked.");
+        waitingForSaves = false;
+        ShowToast(LocalizationService.Get("save_load_error"));
+        SaveService.CreateFallbackSave();
+        FinishMenuPreparation(true);
     }
 
     private void LoadLocalAndShowMenu()
     {
-        SaveService.LoadFromPlatform();
+        if (!SaveService.LoadFromPlatform())
+        {
+            ShowToast(LocalizationService.Get("save_load_error"));
+            SaveService.CreateFallbackSave();
+        }
+
+        FinishMenuPreparation(false);
+    }
+
+    private void FinishMenuPreparation(bool platformSuccess)
+    {
+        if (menuPrepared)
+            return;
+
+        StopSaveWaitTimeout();
         PrepareMenuAndShow();
+
+        if (!platformSuccess)
+        {
+            ShowToast(LocalizationService.Get("platform_offline"));
+            Debug.LogWarning("Platform initialization failed or timed out. Using local mode.");
+            return;
+        }
+
+        PlatformBootstrap.Instance?.NotifyGameReady();
     }
 
     private void PrepareMenuAndShow()
     {
+        if (menuPrepared)
+            return;
+
+        menuPrepared = true;
+        PlatformBootstrap.GameplayStop();
         save = SaveService.Data;
 
         if (shopDatabase != null)
@@ -191,7 +303,9 @@ public class MenuManager : MonoBehaviour
 
         if (loadingText != null)
         {
-            loadingText.text = "Загрузка...";
+            // Language is resolved after the platform responds. Keep the loading
+            // text neutral until ApplyLocalization() can use the correct locale.
+            loadingText.text = "...";
         }
 
         if (coinsText != null)
@@ -287,6 +401,11 @@ public class MenuManager : MonoBehaviour
             titleText.text = LocalizationService.Get("menu_title");
         }
 
+        if (loadingText != null && loadingPanel != null && loadingPanel.activeSelf)
+        {
+            loadingText.text = LocalizationService.Get("loading");
+        }
+
         UpdateProgressText();
         UpdateCoinsText();
     }
@@ -373,7 +492,7 @@ public class MenuManager : MonoBehaviour
     {
         if (!SaveService.IsLoaded)
         {
-            ShowToast("Игра ещё загружается.");
+            ShowToast(LocalizationService.Get("game_loading"));
             return;
         }
 
@@ -419,7 +538,7 @@ public class MenuManager : MonoBehaviour
     {
         if (!SaveService.IsLoaded)
         {
-            ShowToast("Игра ещё загружается.");
+            ShowToast(LocalizationService.Get("game_loading"));
             return;
         }
 

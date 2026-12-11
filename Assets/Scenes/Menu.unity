@@ -4397,8 +4397,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bd418a20aa56c164b8c7788277fde210, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LeaderboardService
-  endlessScoreId: endlessscore
-  minSendInterval: 10
+  endlessScoreId: endless_score
+  coinsScoreId: coins
+  minSendInterval: 1.1
 --- !u!4 &975376250
 Transform:
   m_ObjectHideFlags: 0

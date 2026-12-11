@@ -75,7 +75,6 @@ public class LevelGenerator : EditorWindow
         const int shrinkUnlock = 5;
         const int moveUnlock  = 9;   // ← оживляет 10–20
         const int growUnlock  = 13;
-        const int fakeUnlock  = 24;  // после 20, чтобы не быть подлым новичкам
         const int limitUnlock = 30;
         const int blinkUnlock = 40;  // позже + мягче = ослабление блинков
 
@@ -84,10 +83,8 @@ public class LevelGenerator : EditorWindow
         if (i >= shrinkUnlock) m |= LevelMechanic.ShrinkingSuccess;
         if (i >= moveUnlock)   m |= LevelMechanic.MovingZones;
         if (i >= growUnlock)   m |= LevelMechanic.GrowingBad;
-        if (i >= fakeUnlock)   m |= LevelMechanic.FakeZones;
         if (i >= limitUnlock)  m |= LevelMechanic.LimitedTaps;
         if (i >= blinkUnlock)  m |= LevelMechanic.BlinkingZones;
-        if (isBoss)            m |= LevelMechanic.PrecisionBonus;
 
         int mechanicCount = CountFlags(m);
 

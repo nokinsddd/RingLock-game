@@ -158,17 +158,17 @@ public class GameManager : MonoBehaviour
 
     [Header("Interstitial Ads")]
     [Tooltip("Минимальный интервал между interstitial, сек. Реклама показывается только после завершения попытки.")]
-    [SerializeField] private float interstitialMinInterval = 40f;
+    [SerializeField] private float interstitialMinInterval = 65f;
 
     [Tooltip("Панель обратного отсчёта перед interstitial. Может быть null — тогда отсчёт идёт без UI.")]
     [SerializeField] private GameObject interstitialCountdownPanel;
     [SerializeField] private TMP_Text interstitialCountdownText;
 
     [Tooltip("Сколько секунд показывать отсчёт перед запуском interstitial. Если хочешь рекламу сразу после попытки — поставь 0.")]
-    [SerializeField] private float interstitialCountdownSeconds = 3f;
+    [SerializeField] private float interstitialCountdownSeconds = 2f;
 
     [Tooltip("Доп. пауза после отсчёта перед реальным ShowInterstitialAd.")]
-    [SerializeField] private float interstitialDelayAfterResult = 0.25f;
+    [SerializeField] private float interstitialDelayAfterResult = 0f;
 
     [Header("Interstitial Input Lock")]
     [Tooltip("CanvasGroup на resultPanel. Если пустой — будет добавлен автоматически.")]
@@ -188,6 +188,8 @@ public class GameManager : MonoBehaviour
 
     private SaveData save;
     private bool levelStarted;
+    private bool waitingForSave;
+    private float saveWaitTime;
 
     private GameState state;
     private float timeLeft;
@@ -212,6 +214,7 @@ public class GameManager : MonoBehaviour
 
     private enum GameState
     {
+        Tutorial,
         Playing,
         Win,
         Lose
@@ -233,11 +236,19 @@ public class GameManager : MonoBehaviour
 
         if (PlatformBootstrap.Instance != null)
         {
+            if (PlatformBootstrap.IsPlatformReady)
+            {
+                HandlePlatformInitialized(true);
+                return;
+            }
+
             PlatformBootstrap.Instance.OnInitialized += HandlePlatformInitialized;
         }
         else
         {
-            SaveService.LoadFromPlatform();
+            if (!SaveService.LoadFromPlatform())
+                SaveService.CreateFallbackSave();
+
             BeginLevel();
         }
     }
@@ -250,7 +261,7 @@ public class GameManager : MonoBehaviour
         }
 
         if (interstitialMinInterval <= 0f)
-            interstitialMinInterval = 40f;
+            interstitialMinInterval = 65f;
 
         if (interstitialCountdownSeconds < 0f)
             interstitialCountdownSeconds = 0f;
@@ -269,6 +280,7 @@ public class GameManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        PlatformBootstrap.GameplayStop();
         MusicManager.Instance?.StopTick();
 
         CancelInterstitial();
@@ -281,11 +293,26 @@ public class GameManager : MonoBehaviour
         if (PlatformBootstrap.Instance != null)
         {
             PlatformBootstrap.Instance.OnInitialized -= HandlePlatformInitialized;
+            PlatformBootstrap.Instance.OnSavesReady -= HandleSavesReady;
         }
     }
 
    private void Update()
     {
+        if (waitingForSave)
+        {
+            saveWaitTime += Time.unscaledDeltaTime;
+
+            if (saveWaitTime >= 10f)
+            {
+                waitingForSave = false;
+                SaveService.CreateFallbackSave();
+                BeginLevel();
+            }
+
+            return;
+        }
+
         if (state != GameState.Playing)
             return;
 
@@ -309,13 +336,57 @@ public class GameManager : MonoBehaviour
 
     private void HandlePlatformInitialized(bool success)
     {
-        SaveService.LoadFromPlatform();
-        BeginLevel();
-
-        if (!success)
+        if (TryStartWithSave())
         {
-            Debug.LogWarning("Platform initialization failed in Game scene. Starting with local/default save.");
+            if (!success)
+                Debug.LogWarning("Platform initialization failed in Game scene. Starting with local/default save.");
+            return;
         }
+
+        if (PlatformBootstrap.IsSavesReady)
+        {
+            SaveService.CreateFallbackSave();
+            BeginLevel();
+            return;
+        }
+
+        waitingForSave = true;
+        saveWaitTime = 0f;
+        if (PlatformBootstrap.Instance != null)
+            PlatformBootstrap.Instance.OnSavesReady += HandleSavesReady;
+    }
+
+    private void HandleSavesReady()
+    {
+        if (!waitingForSave)
+            return;
+
+        waitingForSave = false;
+
+        if (PlatformBootstrap.Instance != null)
+            PlatformBootstrap.Instance.OnSavesReady -= HandleSavesReady;
+
+        if (!TryStartWithSave())
+            SaveService.CreateFallbackSave();
+
+        BeginLevel();
+    }
+
+    private bool TryStartWithSave()
+    {
+        if (SaveService.IsLoaded)
+            return true;
+
+        if (SaveService.LoadFromPlatform())
+            return true;
+
+        if (PlatformBootstrap.IsSavesReady)
+        {
+            SaveService.CreateFallbackSave();
+            return true;
+        }
+
+        return false;
     }
     private void BeginLevel()
     {
@@ -336,6 +407,31 @@ public class GameManager : MonoBehaviour
             resultPanel.SetActive(false);
         }
 
+        if (save != null && !save.tutorialCompleted)
+        {
+            state = GameState.Tutorial;
+
+            bool shown = TutorialOverlay.Show(
+                LocalizationService.Get("tutorial_title"),
+                LocalizationService.Get("tutorial_body"),
+                LocalizationService.Get("tutorial_ok"),
+                () =>
+                {
+                    if (save != null && !save.tutorialCompleted)
+                    {
+                        save.tutorialCompleted = true;
+                        SaveService.Save();
+                    }
+
+                    StartLevel();
+                });
+
+            if (!shown)
+                StartLevel();
+
+            return;
+        }
+
         StartLevel();
     }
 
@@ -349,6 +445,7 @@ public class GameManager : MonoBehaviour
         badSpawnScheduled = false;
 
         state = GameState.Playing;
+        PlatformBootstrap.GameplayStart();
 
         hudTimer = 0f;
         lastTimerSeconds = int.MinValue;
@@ -1223,6 +1320,7 @@ public class GameManager : MonoBehaviour
     private void Win()
     {
         state = GameState.Win;
+        PlatformBootstrap.GameplayStop();
 
         MusicManager.Instance?.StopTick();
 
@@ -1309,6 +1407,7 @@ public class GameManager : MonoBehaviour
     private void Lose()
     {
         state = GameState.Lose;
+        PlatformBootstrap.GameplayStop();
 
         MusicManager.Instance?.StopTick();
 
@@ -1525,7 +1624,7 @@ public class GameManager : MonoBehaviour
                 {
                     int totalReward = lastReward * 2;
                     string starsText = lastStars > 0 ? " | " + new string('*', lastStars) : string.Empty;
-                    resultRewardText.text = $"Награда: {totalReward}{starsText}";
+                    resultRewardText.text = LocalizationService.Format("reward_summary", totalReward) + starsText;
                 }
 
                 UpdateHUD();
@@ -1572,6 +1671,7 @@ public class GameManager : MonoBehaviour
     private void ReviveAfterSecondChance()
     {
         state = GameState.Playing;
+        PlatformBootstrap.GameplayStart();
 
         MusicManager.Instance?.PlayGameplay();
 

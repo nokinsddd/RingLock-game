@@ -107,6 +107,10 @@ public class Zone : MonoBehaviour
     private Color cachedEndColor = Color.white;
     private bool colorsCached;
 
+    private float renderedArcWidth = -1f;
+    private float lastVisualRefreshTime = -999f;
+    private const float VisualRefreshInterval = 0.08f;
+
     private LineRenderer lineRenderer;
     private SpriteRenderer cachedSpriteRenderer;
     private bool spriteRendererResolved;
@@ -207,6 +211,13 @@ public class Zone : MonoBehaviour
             return;
 
         arcWidth = clampedWidth;
+
+        if (Mathf.Abs(arcWidth - renderedArcWidth) < 0.05f)
+            return;
+
+        if (Time.unscaledTime - lastVisualRefreshTime < VisualRefreshInterval)
+            return;
+
         RefreshVisual();
     }
 
@@ -216,6 +227,8 @@ public class Zone : MonoBehaviour
         angle = NormalizeAngle(zoneAngle);
         radius = zoneRadius;
         arcWidth = Mathf.Clamp(zoneArcWidth, 0f, 360f);
+        renderedArcWidth = -1f;
+        lastVisualRefreshTime = -999f;
 
         ApplyCosmetics();   // ← НОВОЕ
         ApplyAngle();
@@ -405,6 +418,8 @@ public class Zone : MonoBehaviour
     {
         ResolveVisual();
         ApplyVisual();
+        renderedArcWidth = arcWidth;
+        lastVisualRefreshTime = Time.unscaledTime;
     }
 
     private void ResolveVisual()

@@ -15,8 +15,8 @@ MonoBehaviour:
   nameFull: YandexGamesPlatform
   projectSettings:
     showFirstAdv: 0
-    interAdvInterval: 60
-    postponeCallByFail: 0
+    interAdvInterval: 65
+    postponeCallByFail: 1
     setLanguageMod: 1
     useYandexMetrica: 1
     metricaCounterID: 0

@@ -41,6 +41,11 @@ public class ShopItemView : MonoBehaviour
         RefreshState();
     }
 
+    public void Refresh()
+    {
+        RefreshState();
+    }
+
     private void RefreshState()
     {
         if (item == null) return;

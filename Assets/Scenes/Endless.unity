@@ -1940,11 +1940,11 @@ MonoBehaviour:
   badZoneLifetimeHard: 3
   pointsPerCoin: 6
   maxEndlessCoinsPerRun: 0
-  interstitialMinInterval: 40
+  interstitialMinInterval: 65
   interstitialCountdownPanel: {fileID: 122095063}
   interstitialCountdownText: {fileID: 1799939795}
-  interstitialCountdownSeconds: 3
-  interstitialDelayAfterResult: 0.25
+  interstitialCountdownSeconds: 2
+  interstitialDelayAfterResult: 0
   resultCanvasGroup: {fileID: 0}
 --- !u!1 &978961191
 GameObject:

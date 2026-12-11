@@ -94,7 +94,7 @@ public class EndlessGameManager : MonoBehaviour
     [Header("Endless Balance — волны сложности")]
     [Tooltip("Стартовая волна. 30 = изначально высокая сложность (как 30 уровень кампании).")]
     [SerializeField] private int startWave = 30;
-    [Tooltip("Секунд на волну. Меньше = быстрее рост. Потолок = MaxLevelId (50), дальше плато.")]
+    [Tooltip("Секунд на волну. Меньше = быстрее рост. Авторские волны заканчиваются на MaxLevelId, дальше включается процедурное усиление.")]
     [SerializeField] private float waveDurationSeconds = 8f;
 
     [Header("Spawn")]
@@ -122,17 +122,17 @@ public class EndlessGameManager : MonoBehaviour
 
     [Header("Interstitial Ads (endless)")]
     [Tooltip("Минимальный интервал между interstitial, сек. Реклама показывается только после завершения забега.")]
-    [SerializeField] private float interstitialMinInterval = 40f;
+    [SerializeField] private float interstitialMinInterval = 65f;
 
     [Tooltip("Панель обратного отсчёта перед interstitial. Может быть null.")]
     [SerializeField] private GameObject interstitialCountdownPanel;
     [SerializeField] private TMP_Text interstitialCountdownText;
 
     [Tooltip("Сколько секунд показывать отсчёт перед запуском interstitial.")]
-    [SerializeField] private float interstitialCountdownSeconds = 3f;
+    [SerializeField] private float interstitialCountdownSeconds = 2f;
 
     [Tooltip("Доп. пауза после отсчёта перед реальным ShowInterstitialAd.")]
-    [SerializeField] private float interstitialDelayAfterResult = 0.25f;
+    [SerializeField] private float interstitialDelayAfterResult = 0f;
     
     [Header("Interstitial Input Lock")]
     [Tooltip("CanvasGroup на resultPanel. Если пустой — будет добавлен автоматически.")]
@@ -151,6 +151,8 @@ public class EndlessGameManager : MonoBehaviour
 
     private SaveData save;
     private bool runStarted;
+    private bool waitingForSave;
+    private float saveWaitTime;
 
     private int score;
     private int streak;
@@ -207,7 +209,7 @@ public class EndlessGameManager : MonoBehaviour
             resultPanel.SetActive(false);
 
         if (interstitialMinInterval <= 0f)
-            interstitialMinInterval = 40f;
+            interstitialMinInterval = 65f;
 
         if (interstitialCountdownSeconds < 0f)
             interstitialCountdownSeconds = 0f;
@@ -271,16 +273,27 @@ public class EndlessGameManager : MonoBehaviour
         }
 
         if (PlatformBootstrap.Instance != null)
+        {
+            if (PlatformBootstrap.IsPlatformReady)
+            {
+                HandlePlatformInitialized(true);
+                return;
+            }
+
             PlatformBootstrap.Instance.OnInitialized += HandlePlatformInitialized;
+        }
         else
         {
-            SaveService.LoadFromPlatform();
+            if (!SaveService.LoadFromPlatform())
+                SaveService.CreateFallbackSave();
+
             BeginRun();
         }
     }
 
     private void OnDestroy()
     {
+        PlatformBootstrap.GameplayStop();
         MusicManager.Instance?.StopTick();
 
         CancelInterstitial();
@@ -289,16 +302,65 @@ public class EndlessGameManager : MonoBehaviour
             tapInput.OnTap -= HandleTap;
 
         if (PlatformBootstrap.Instance != null)
+        {
             PlatformBootstrap.Instance.OnInitialized -= HandlePlatformInitialized;
+            PlatformBootstrap.Instance.OnSavesReady -= HandleSavesReady;
+        }
     }
 
     private void HandlePlatformInitialized(bool success)
     {
-        SaveService.LoadFromPlatform();
-        BeginRun();
+        if (TryStartWithSave())
+        {
+            if (!success)
+                Debug.LogWarning("Endless: platform init failed, running with local/default save.");
+            return;
+        }
 
-        if (!success)
-            Debug.LogWarning("Endless: platform init failed, running with local/default save.");
+        if (PlatformBootstrap.IsSavesReady)
+        {
+            SaveService.CreateFallbackSave();
+            BeginRun();
+            return;
+        }
+
+        waitingForSave = true;
+        saveWaitTime = 0f;
+        if (PlatformBootstrap.Instance != null)
+            PlatformBootstrap.Instance.OnSavesReady += HandleSavesReady;
+    }
+
+    private void HandleSavesReady()
+    {
+        if (!waitingForSave)
+            return;
+
+        waitingForSave = false;
+
+        if (PlatformBootstrap.Instance != null)
+            PlatformBootstrap.Instance.OnSavesReady -= HandleSavesReady;
+
+        if (!TryStartWithSave())
+            SaveService.CreateFallbackSave();
+
+        BeginRun();
+    }
+
+    private bool TryStartWithSave()
+    {
+        if (SaveService.IsLoaded)
+            return true;
+
+        if (SaveService.LoadFromPlatform())
+            return true;
+
+        if (PlatformBootstrap.IsSavesReady)
+        {
+            SaveService.CreateFallbackSave();
+            return true;
+        }
+
+        return false;
     }
 
     private void BeginRun()
@@ -320,6 +382,20 @@ public class EndlessGameManager : MonoBehaviour
 
     private void Update()
     {
+        if (waitingForSave)
+        {
+            saveWaitTime += Time.unscaledDeltaTime;
+
+            if (saveWaitTime >= 10f)
+            {
+                waitingForSave = false;
+                SaveService.CreateFallbackSave();
+                BeginRun();
+            }
+
+            return;
+        }
+
         if (state != RunState.Playing)
             return;
 
@@ -364,6 +440,7 @@ public class EndlessGameManager : MonoBehaviour
         badSpawnScheduled = false;
 
         state = RunState.Playing;
+        PlatformBootstrap.GameplayStart();
         score = 0;
         streak = 0;
         maxStreak = 0;
@@ -402,19 +479,17 @@ public class EndlessGameManager : MonoBehaviour
     public void OnMenuClicked() => SceneManager.LoadScene("Menu");
 
     // ============================================================
-    // Волны сложности (старт 30, быстрый рост, плато на MaxLevelId)
+    // Волны сложности: авторские волны + процедурное усиление
     // ============================================================
 
    private void UpdateWave()
     {
-        int maxWave = (levelDatabase != null && levelDatabase.MaxLevelId > 0)
-            ? levelDatabase.MaxLevelId
-            : 10;
-
+        int authoredMaxWave = GetAuthoredMaxWave();
         float step = waveDurationSeconds > 0f ? waveDurationSeconds : 18f;
 
         int newWave = Mathf.Max(1, startWave) + Mathf.FloorToInt(elapsed / step);
-        newWave = Mathf.Clamp(newWave, 1, maxWave);
+        // After the authored waves the difficulty keeps growing procedurally.
+        newWave = Mathf.Clamp(newWave, 1, authoredMaxWave + 30);
 
         if (newWave != wave)
         {
@@ -423,14 +498,24 @@ public class EndlessGameManager : MonoBehaviour
         }
     }
 
+    private int GetAuthoredMaxWave()
+    {
+        return (levelDatabase != null && levelDatabase.MaxLevelId > 0)
+            ? levelDatabase.MaxLevelId
+            : 10;
+    }
+
     private void ApplyWave(int w)
     {
+        int authoredMaxWave = GetAuthoredMaxWave();
+        int configWave = Mathf.Clamp(w, 1, authoredMaxWave);
+
         waveConfig = levelDatabase != null
-            ? levelDatabase.GetLevel(w)
-            : LevelConfig.CreateFallback(w);
+            ? levelDatabase.GetLevel(configWave)
+            : LevelConfig.CreateFallback(configWave);
 
         if (waveConfig == null)
-            waveConfig = LevelConfig.CreateFallback(w);
+            waveConfig = LevelConfig.CreateFallback(configWave);
 
         if (pick != null)
             pick.speed = Mathf.Max(10f, waveConfig.pickSpeed);
@@ -463,6 +548,10 @@ public class EndlessGameManager : MonoBehaviour
         perfectMinArc = waveConfig.perfectMinArcWidth;
         perfectEligibleMin = waveConfig.perfectEligibleMinWidth;
 
+        int beyondAuthored = Mathf.Max(0, w - authoredMaxWave);
+        if (beyondAuthored > 0)
+            ApplyPostCapScaling(beyondAuthored);
+
         // Перестраиваем УЖЕ активные зоны (движение/невидимость живут внутри зоны).
         // Бонусные зоны двигаются, но никогда не невидимы (критичны для выживания).
         for (int i = 0; i < activeSuccessZones.Count; i++)
@@ -488,6 +577,26 @@ public class EndlessGameManager : MonoBehaviour
 
             z.SetMoveSettings(movingEnabled, moveSpeed, levelMoveDirection);
         }
+    }
+
+    private void ApplyPostCapScaling(int beyondAuthored)
+    {
+        beyondAuthored = Mathf.Clamp(beyondAuthored, 1, 30);
+
+        float speedScale = 1f + Mathf.Min(1.5f, beyondAuthored * 0.035f);
+
+        if (pick != null)
+            pick.speed = Mathf.Min(240f, pick.speed * speedScale);
+
+        successShrinkSpeed *= speedScale;
+        badGrowSpeed *= speedScale;
+        moveSpeed *= speedScale;
+
+        minSuccessArcWidth = Mathf.Max(12f, minSuccessArcWidth - beyondAuthored * 0.5f);
+        maxSuccessArcWidth = Mathf.Max(minSuccessArcWidth + 1f, maxSuccessArcWidth - beyondAuthored * 0.7f);
+
+        minBadArcWidth = Mathf.Min(150f, minBadArcWidth + beyondAuthored * 0.4f);
+        maxBadArcWidth = Mathf.Min(160f, maxBadArcWidth + beyondAuthored * 0.5f);
     }
 
     // ============================================================
@@ -634,6 +743,7 @@ public class EndlessGameManager : MonoBehaviour
     {
         if (state == RunState.GameOver) return;
         state = RunState.GameOver;
+        PlatformBootstrap.GameplayStop();
 
         MusicManager.Instance?.StopTick();
 

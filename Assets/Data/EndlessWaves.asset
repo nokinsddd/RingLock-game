@@ -113,7 +113,7 @@ MonoBehaviour:
     displayName: Wave 4
     chapter: 1
     nodeType: 0
-    mechanics: 31
+    mechanics: 15
     targetSuccess: 3
     duration: 30
     pickSpeed: 110.333336
@@ -145,7 +145,7 @@ MonoBehaviour:
     displayName: Wave 5
     chapter: 1
     nodeType: 0
-    mechanics: 287
+    mechanics: 271
     targetSuccess: 3
     duration: 30
     pickSpeed: 121.111115
@@ -177,7 +177,7 @@ MonoBehaviour:
     displayName: Wave 6
     chapter: 1
     nodeType: 0
-    mechanics: 287
+    mechanics: 271
     targetSuccess: 3
     duration: 30
     pickSpeed: 131.88889
@@ -209,7 +209,7 @@ MonoBehaviour:
     displayName: Wave 7
     chapter: 1
     nodeType: 0
-    mechanics: 287
+    mechanics: 271
     targetSuccess: 3
     duration: 30
     pickSpeed: 142.66667
@@ -241,7 +241,7 @@ MonoBehaviour:
     displayName: Wave 8
     chapter: 1
     nodeType: 0
-    mechanics: 287
+    mechanics: 271
     targetSuccess: 3
     duration: 30
     pickSpeed: 153.44444
@@ -273,7 +273,7 @@ MonoBehaviour:
     displayName: Wave 9
     chapter: 1
     nodeType: 0
-    mechanics: 287
+    mechanics: 271
     targetSuccess: 3
     duration: 30
     pickSpeed: 164.22223
@@ -305,7 +305,7 @@ MonoBehaviour:
     displayName: Wave 10
     chapter: 1
     nodeType: 0
-    mechanics: 287
+    mechanics: 271
     targetSuccess: 3
     duration: 30
     pickSpeed: 175

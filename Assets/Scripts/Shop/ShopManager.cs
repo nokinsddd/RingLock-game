@@ -58,7 +58,20 @@ public class ShopManager : MonoBehaviour
         ShopService.OnEquippedChanged -= HandleChanged;
     }
 
-    private void HandleChanged() => Refresh();
+    private void HandleChanged()
+    {
+        UpdateCoins();
+        RefreshExistingItems();
+    }
+
+    private void RefreshExistingItems()
+    {
+        for (int i = 0; i < spawned.Count; i++)
+        {
+            if (spawned[i] != null)
+                spawned[i].Refresh();
+        }
+    }
 
     // === ПУБЛИЧНЫЕ методы для назначения в Button.onClick инспектора ===
 
